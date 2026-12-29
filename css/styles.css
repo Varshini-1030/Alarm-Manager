@@ -1,0 +1,624 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap");
+
+:root {
+  color-scheme: dark;
+  font-family: "DM Sans", sans-serif;
+  background: #10131d;
+  color: #f5f6fb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --surface: #181c29;
+  --surface-raised: #1d2231;
+  --muted: #9da3b6;
+  --accent: #a68cff;
+  --accent-bright: #c1adff;
+  --line: #2a3040;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 82% 4%, rgb(91 70 157 / 15%), transparent 37rem),
+    #10131d;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+.app-shell {
+  width: min(100% - 48px, 1040px);
+  margin: 0 auto;
+}
+
+.topbar {
+  display: flex;
+  height: 82px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgb(255 255 255 / 7%);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  color: #f5f6fb;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 17px;
+  font-weight: 700;
+  text-decoration: none;
+  letter-spacing: -0.5px;
+}
+
+.brand img {
+  filter: drop-shadow(0 3px 12px rgb(166 140 255 / 22%));
+}
+
+.brand-accent {
+  color: var(--accent-bright);
+}
+
+.local-time-label,
+.clock-zone {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+}
+
+.local-time-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #73d6a0;
+  box-shadow: 0 0 12px rgb(115 214 160 / 65%);
+}
+
+.hero {
+  display: grid;
+  min-height: 355px;
+  grid-template-columns: 1fr 0.8fr;
+  align-items: center;
+  gap: 40px;
+  padding: 45px 0 53px;
+}
+
+.eyebrow {
+  margin: 0 0 13px;
+  color: var(--accent-bright);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+}
+
+h1,
+h2,
+p {
+  margin-top: 0;
+}
+
+h1,
+h2 {
+  font-family: "Space Grotesk", sans-serif;
+  letter-spacing: -1.5px;
+}
+
+h1 {
+  margin-bottom: 15px;
+  font-size: clamp(42px, 6vw, 66px);
+  line-height: 1.04;
+}
+
+h1 span {
+  color: var(--accent-bright);
+}
+
+.hero-description {
+  max-width: 380px;
+  margin-bottom: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.clock-card {
+  display: flex;
+  min-height: 180px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #343049;
+  border-radius: 19px;
+  background: linear-gradient(145deg, rgb(166 140 255 / 9%), rgb(29 34 49 / 75%));
+  box-shadow: 0 18px 70px rgb(0 0 0 / 16%), inset 0 1px rgb(255 255 255 / 4%);
+}
+
+.clock-date {
+  margin-bottom: 8px;
+  color: #b7bbca;
+  font-size: 12px;
+}
+
+.clock-time {
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(42px, 6vw, 58px);
+  font-weight: 600;
+  letter-spacing: -3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock-seconds {
+  color: var(--accent-bright);
+  font-size: 0.48em;
+  letter-spacing: -1px;
+}
+
+.clock-zone {
+  margin-top: 9px;
+  font-size: 9px;
+}
+
+.alarms-section {
+  padding: 27px 0 50px;
+  border-top: 1px solid rgb(255 255 255 / 7%);
+}
+
+.section-heading,
+.dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.section-heading {
+  margin-bottom: 20px;
+}
+
+.section-heading .eyebrow {
+  margin-bottom: 5px;
+}
+
+h2 {
+  margin-bottom: 0;
+  font-size: 27px;
+}
+
+.alarm-count {
+  display: inline-grid;
+  width: 25px;
+  height: 25px;
+  margin-left: 5px;
+  place-items: center;
+  border: 1px solid #3c3657;
+  border-radius: 50%;
+  color: var(--accent-bright);
+  font-family: "DM Sans", sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  vertical-align: 4px;
+}
+
+.primary-button,
+.secondary-button,
+.icon-button {
+  display: inline-flex;
+  min-height: 43px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 150ms ease, transform 150ms ease, border-color 150ms ease;
+}
+
+.primary-button {
+  gap: 8px;
+  padding: 0 17px;
+  background: var(--accent);
+  color: #181326;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.primary-button:hover {
+  transform: translateY(-1px);
+  background: var(--accent-bright);
+}
+
+.primary-button:focus-visible,
+.secondary-button:focus-visible,
+.icon-button:focus-visible,
+.alarm-toggle:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 3px;
+}
+
+.primary-button > span {
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.empty-state {
+  display: flex;
+  min-height: 184px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px dashed #34394a;
+  border-radius: 15px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.empty-state strong {
+  color: #f0eff7;
+  font-size: 14px;
+}
+
+.empty-icon {
+  margin-bottom: 4px;
+  color: var(--accent-bright);
+  font-size: 27px;
+}
+
+.alarm-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.alarm-card {
+  display: flex;
+  min-height: 94px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  transition: border-color 150ms ease, opacity 150ms ease;
+}
+
+.alarm-card:hover {
+  border-color: #49435f;
+}
+
+.alarm-card.is-disabled {
+  opacity: 0.55;
+}
+
+.alarm-info {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 18px;
+}
+
+.alarm-time {
+  min-width: 110px;
+  color: #f6f4fb;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 28px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -1.2px;
+}
+
+.alarm-details {
+  display: grid;
+  gap: 5px;
+}
+
+.alarm-name {
+  overflow: hidden;
+  color: #e5e5ee;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alarm-repeat {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.alarm-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 13px;
+}
+
+.alarm-toggle {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #454a5d;
+  border-radius: 99px;
+  background: #292e3d;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.alarm-toggle::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #a9adba;
+  content: "";
+  transition: transform 150ms ease, background 150ms ease;
+}
+
+.alarm-toggle[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: #544276;
+}
+
+.alarm-toggle[aria-pressed="true"]::after {
+  transform: translateX(17px);
+  background: #e2d9ff;
+}
+
+.icon-button {
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #8e94a7;
+  font-size: 20px;
+}
+
+.icon-button:hover {
+  border-color: #4a3340;
+  background: #33212c;
+  color: #ff9aab;
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 0 28px;
+  border-top: 1px solid rgb(255 255 255 / 7%);
+  color: #858b9f;
+  font-size: 11px;
+}
+
+.alarm-dialog,
+.ring-dialog {
+  width: min(100% - 32px, 430px);
+  padding: 0;
+  border: 1px solid #34394a;
+  border-radius: 18px;
+  background: var(--surface);
+  color: #f5f6fb;
+  box-shadow: 0 24px 90px rgb(0 0 0 / 55%);
+}
+
+.alarm-dialog::backdrop,
+.ring-dialog::backdrop {
+  background: rgb(6 8 14 / 76%);
+  backdrop-filter: blur(5px);
+}
+
+.alarm-form {
+  display: grid;
+  gap: 12px;
+  padding: 26px;
+}
+
+.dialog-heading {
+  margin-bottom: 7px;
+}
+
+.dialog-heading .eyebrow {
+  margin-bottom: 5px;
+}
+
+.close-button {
+  align-self: flex-start;
+  font-size: 25px;
+}
+
+.field-label {
+  margin-top: 4px;
+  color: #d3d5df;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.optional {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.alarm-form input {
+  width: 100%;
+  min-height: 45px;
+  padding: 0 12px;
+  border: 1px solid #383d4f;
+  border-radius: 9px;
+  background: #121621;
+  color: #f5f6fb;
+  color-scheme: dark;
+}
+
+.alarm-form input::placeholder {
+  color: #72798c;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 10px;
+}
+
+.secondary-button {
+  padding: 0 15px;
+  border: 1px solid #3b4051;
+  background: transparent;
+  color: #d4d6e0;
+  font-size: 13px;
+}
+
+.secondary-button:hover {
+  border-color: #676078;
+  background: #222636;
+}
+
+.ring-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 36px 26px 30px;
+  text-align: center;
+}
+
+.ring-icon {
+  display: grid;
+  width: 65px;
+  height: 65px;
+  margin-bottom: 22px;
+  place-items: center;
+  border: 1px solid #51466e;
+  border-radius: 50%;
+  background: #29233a;
+  color: var(--accent-bright);
+  font-size: 32px;
+  animation: ring-pulse 1.2s ease-in-out infinite;
+}
+
+.ring-content h2 {
+  margin-bottom: 8px;
+  font-size: 30px;
+}
+
+.ring-label {
+  min-height: 18px;
+  margin-bottom: 25px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.dismiss-button {
+  min-width: 150px;
+}
+
+.sr-only {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+@keyframes ring-pulse {
+  50% {
+    transform: scale(1.08);
+    box-shadow: 0 0 30px rgb(166 140 255 / 25%);
+  }
+}
+
+@media (max-width: 650px) {
+  .app-shell {
+    width: min(100% - 32px, 520px);
+  }
+
+  .hero {
+    min-height: 0;
+    grid-template-columns: 1fr;
+    gap: 28px;
+    padding: 40px 0;
+  }
+
+  .clock-card {
+    min-height: 150px;
+  }
+
+  .alarm-info {
+    gap: 12px;
+  }
+
+  .alarm-time {
+    min-width: 90px;
+    font-size: 25px;
+  }
+}
+
+@media (max-width: 420px) {
+  .app-shell {
+    width: min(100% - 24px, 380px);
+  }
+
+  .local-time-label {
+    font-size: 8px;
+    letter-spacing: 1px;
+  }
+
+  .alarm-card {
+    padding: 15px 12px;
+  }
+
+  .alarm-info {
+    gap: 8px;
+  }
+
+  .alarm-time {
+    min-width: 80px;
+    font-size: 23px;
+  }
+
+  .alarm-actions {
+    gap: 5px;
+  }
+
+  .footer {
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

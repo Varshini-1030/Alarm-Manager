@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111522">
+    <title>Alarm Manager</title>
+    <link rel="icon" href="assets/alarm.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="css/styles.css">
+    <script src="javascript/app.js" defer></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Alarm Manager home">
+          <img src="assets/alarm.svg" alt="" width="34" height="34">
+          <span>Alarm<span class="brand-accent">Manager</span></span>
+        </a>
+        <span class="local-time-label"><span class="status-dot"></span> YOUR LOCAL TIME</span>
+      </header>
+
+      <section class="hero" aria-labelledby="page-title">
+        <div class="hero-copy">
+          <p class="eyebrow">YOUR DAY, ON YOUR TIME</p>
+          <h1 id="page-title">Make every<br><span>wake-up count.</span></h1>
+          <p class="hero-description">Set your alarms, stick to your routine, and start the day on your terms.</p>
+        </div>
+        <div class="clock-card" aria-label="Current local time">
+          <span class="clock-date" id="clock-date">Loading date...</span>
+          <time class="clock-time" id="clock-time">--:--<span class="clock-seconds">:--</span></time>
+          <span class="clock-zone" id="clock-zone">LOCAL TIME</span>
+        </div>
+      </section>
+
+      <section class="alarms-section" aria-labelledby="alarms-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">YOUR SCHEDULE</p>
+            <h2 id="alarms-title">Alarms <span class="alarm-count" id="alarm-count">0</span></h2>
+          </div>
+          <button class="primary-button" id="add-alarm-button" type="button">
+            <span aria-hidden="true">+</span> Add alarm
+          </button>
+        </div>
+
+        <p class="empty-state" id="empty-state">
+          <span class="empty-icon" aria-hidden="true">◷</span>
+          <strong>No alarms set yet</strong>
+          <span>Add your first alarm to build your daily routine.</span>
+        </p>
+        <ul class="alarm-list" id="alarm-list" aria-label="Your alarms"></ul>
+      </section>
+
+      <footer class="footer">
+        <span>Small routines. Better mornings.</span>
+        <span>Alarms are saved on this device.</span>
+      </footer>
+    </main>
+
+    <dialog class="alarm-dialog" id="alarm-dialog" aria-labelledby="dialog-title">
+      <form class="alarm-form" id="alarm-form">
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow">PLAN AHEAD</p>
+            <h2 id="dialog-title">Set an alarm</h2>
+          </div>
+          <button class="icon-button close-button" id="close-dialog" type="button" aria-label="Close">×</button>
+        </div>
+        <label class="field-label" for="alarm-time">Time</label>
+        <input id="alarm-time" name="time" type="time" required>
+        <label class="field-label" for="alarm-label">Label <span class="optional">(optional)</span></label>
+        <input id="alarm-label" name="label" type="text" maxlength="40" placeholder="e.g. Morning routine">
+        <div class="dialog-actions">
+          <button class="secondary-button" id="cancel-dialog" type="button">Cancel</button>
+          <button class="primary-button" type="submit">Save alarm</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="ring-dialog" id="ring-dialog" aria-labelledby="ring-title">
+      <div class="ring-content">
+        <div class="ring-icon" aria-hidden="true">◷</div>
+        <p class="eyebrow">IT'S ALARM TIME</p>
+        <h2 id="ring-title">Time to rise.</h2>
+        <p class="ring-label" id="ring-label"></p>
+        <button class="primary-button dismiss-button" id="dismiss-alarm" type="button">I'm awake</button>
+      </div>
+    </dialog>
+    <p class="sr-only" id="status-message" role="status" aria-live="polite"></p>
+  </body>
+</html>
