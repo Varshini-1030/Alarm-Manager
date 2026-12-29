@@ -909,12 +909,6 @@ input:focus-visible {
   height: 100%;
 }
 
-.canvas-placeholder {
-  color: var(--muted);
-  font-size: 13px;
-  pointer-events: none;
-}
-
 .play-footer {
   min-height: 76px;
 }
@@ -1044,6 +1038,10 @@ input:focus-visible {
 }
 
 .results-panel.is-failed .eyebrow {
+  color: #ff8292;
+}
+
+.menu-tag.is-danger {
   color: #ff8292;
 }
 

@@ -358,9 +358,12 @@ function finishGame(won) {
 
   const resultPanel = document.querySelector(".results-panel");
   const resultBadge = document.querySelector("#result-badge");
+  const resultState = document.querySelector("#results-state");
   resultPanel.classList.toggle("is-failed", !won);
   resultBadge.classList.toggle("is-danger", !won);
   resultBadge.textContent = won ? "✓" : "!";
+  resultState.classList.toggle("is-danger", !won);
+  resultState.textContent = won ? "MISSION COMPLETE" : "ALARM TRIGGERED";
   document.querySelector("#results-eyebrow").textContent = won ? "CLEAN EXTRACTION" : "MISSION FAILED";
   document.querySelector("#results-title").textContent = won ? "Mission complete." : "You were detected.";
   document.querySelector("#results-panel-copy").textContent = won
@@ -374,9 +377,9 @@ function finishGame(won) {
 }
 
 let canvasScale = 1;
-let canvasOffsetX = 0;
-let canvasOffsetY = 0;
 let canvasPixelRatio = 1;
+let viewWorldWidth = worldSize.width;
+let viewWorldHeight = worldSize.height;
 
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
@@ -386,13 +389,21 @@ function resizeCanvas() {
   const pixelHeight = Math.round(bounds.height * canvasPixelRatio);
   if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
   if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
-  canvasScale = Math.min(bounds.width / worldSize.width, bounds.height / worldSize.height);
-  canvasOffsetX = (bounds.width - worldSize.width * canvasScale) / 2;
-  canvasOffsetY = (bounds.height - worldSize.height * canvasScale) / 2;
+  canvasScale = Math.max(bounds.width / worldSize.width, bounds.height / worldSize.height);
+  viewWorldWidth = bounds.width / canvasScale;
+  viewWorldHeight = bounds.height / canvasScale;
 }
 
 function drawGame() {
   if (!gameState || !context) return;
+  const cameraX = Math.max(
+    0,
+    Math.min(worldSize.width - viewWorldWidth, gameState.player.x - viewWorldWidth / 2)
+  );
+  const cameraY = Math.max(
+    0,
+    Math.min(worldSize.height - viewWorldHeight, gameState.player.y - viewWorldHeight / 2)
+  );
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.clearRect(0, 0, canvas.width, canvas.height);
   context.fillStyle = "#07111d";
@@ -402,8 +413,8 @@ function drawGame() {
     0,
     0,
     canvasPixelRatio * canvasScale,
-    canvasPixelRatio * canvasOffsetX,
-    canvasPixelRatio * canvasOffsetY
+    -canvasPixelRatio * cameraX * canvasScale,
+    -canvasPixelRatio * cameraY * canvasScale
   );
 
   context.strokeStyle = "rgba(0, 204, 232, 0.07)";
@@ -444,7 +455,7 @@ function drawGame() {
   }
   for (const guard of gameState.guards) drawGuard(guard);
   drawPlayer();
-  drawCanvasLabels();
+  drawCanvasLabels(cameraX, cameraY);
 }
 
 function drawExtractionZone() {
@@ -526,15 +537,19 @@ function drawPlayer() {
   context.restore();
 }
 
-function drawCanvasLabels() {
+function drawCanvasLabels(cameraX, cameraY) {
   const collected = gameState.cores.filter((core) => core.collected).length;
   context.textAlign = "left";
   context.fillStyle = "rgba(195, 220, 232, 0.78)";
   context.font = "600 10px 'DM Sans', sans-serif";
-  context.fillText(`DATA ${String(collected).padStart(2, "0")} / ${String(gameState.cores.length).padStart(2, "0")}`, 28, 34);
+  context.fillText(
+    `DATA ${String(collected).padStart(2, "0")} / ${String(gameState.cores.length).padStart(2, "0")}`,
+    cameraX + 28,
+    cameraY + 34
+  );
   context.textAlign = "right";
   context.fillStyle = "rgba(113, 239, 255, 0.72)";
-  context.fillText("NORTH FACILITY // ZONE 04", worldSize.width - 28, 34);
+  context.fillText("NORTH FACILITY // ZONE 04", cameraX + viewWorldWidth - 28, cameraY + 34);
 }
 
 function gameLoop(timestamp) {
