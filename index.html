@@ -17,22 +17,23 @@
             <img src="assets/alarm.svg" alt="" width="34" height="34">
             <span>Alarm<span class="brand-accent">Manager</span></span>
           </a>
-          <span class="menu-tag">THE DAILY CHALLENGE</span>
+          <span class="menu-tag">STEALTH OPERATIONS // 04</span>
         </header>
         <div class="menu-content">
           <div class="menu-copy">
-            <p class="eyebrow">A LITTLE PLANNING GOES A LONG WAY</p>
-            <h1 id="menu-title">Own your<br><span>morning.</span></h1>
-            <p class="hero-description">Build your routine, beat the clock, and make every wake-up count.</p>
+            <p class="eyebrow">ALARM MANAGER / FIELD OPERATIONS</p>
+            <h1 id="menu-title">Stay out of<br>their <span>light.</span></h1>
+            <p class="hero-description">Recover the facility data, avoid patrols, and reach extraction without triggering an alarm.</p>
           </div>
           <nav class="menu-actions" aria-label="Main menu">
-            <button class="primary-button menu-button" type="button" data-screen-target="level-select">Start game <span aria-hidden="true">→</span></button>
+            <button class="primary-button menu-button" type="button" data-screen-target="level-select">Play <span aria-hidden="true">→</span></button>
             <button class="secondary-button menu-button" type="button" data-screen-target="instructions-screen">How to play</button>
             <button class="secondary-button menu-button" type="button" data-screen-target="settings" data-return="main-menu">Settings</button>
             <button class="text-button" type="button" data-screen-target="alarm-manager-screen">Manage alarms</button>
+            <button class="text-button exit-button" type="button" id="exit-game" data-exit-game>Exit game</button>
           </nav>
         </div>
-        <p class="menu-footer">Plan smart. Wake ready.</p>
+        <p class="menu-footer">Stay quiet. Get out clean.</p>
       </section>
 
       <section class="game-screen content-screen" id="level-select" data-game-screen aria-labelledby="level-title" hidden>
@@ -42,25 +43,25 @@
         </header>
         <div class="screen-content">
           <p class="eyebrow">LEVEL SELECT</p>
-          <h1 id="level-title">Pick your pace.</h1>
-          <p class="hero-description">Choose a routine to start your morning challenge.</p>
+          <h1 id="level-title">Pick your route.</h1>
+          <p class="hero-description">Each sector adds patrols, obstacles, and more data to recover.</p>
           <div class="level-grid" aria-label="Available levels">
             <button class="level-card" type="button" data-start-level="1">
               <span class="level-number">01</span>
-              <strong>Easy start</strong>
-              <span>One alarm. Find your rhythm.</span>
+              <strong>Training wing</strong>
+              <span>Four data cores. Two patrol routes.</span>
               <span class="level-status">READY TO PLAY <span aria-hidden="true">→</span></span>
             </button>
             <button class="level-card" type="button" data-start-level="2">
               <span class="level-number">02</span>
-              <strong>Busy morning</strong>
-              <span>More to do, less time to spare.</span>
+              <strong>Control sector</strong>
+              <span>Five cores. Three active patrols.</span>
               <span class="level-status">READY TO PLAY <span aria-hidden="true">→</span></span>
             </button>
             <button class="level-card" type="button" data-start-level="3">
               <span class="level-number">03</span>
-              <strong>Early bird</strong>
-              <span>Take on the toughest routine.</span>
+              <strong>Night vault</strong>
+              <span>Six cores. No room for mistakes.</span>
               <span class="level-status">READY TO PLAY <span aria-hidden="true">→</span></span>
             </button>
           </div>
@@ -76,22 +77,22 @@
         <div class="play-heading">
           <div>
             <p class="eyebrow">MORNING ROUTINE</p>
-            <h1 id="game-title">Your challenge starts now.</h1>
+            <h1 id="game-title">Secure the facility data.</h1>
           </div>
           <div class="game-hud" aria-label="Game status">
             <span>TIME <strong id="game-timer">--:--</strong></span>
+            <span>DATA <strong id="game-data">0 / 0</strong></span>
             <span>POINTS <strong id="game-score">000</strong></span>
           </div>
         </div>
         <div class="canvas-frame">
           <canvas id="game-canvas" width="960" height="480" aria-label="Game play area">
-            Your browser does not support the HTML canvas.
+            Canvas is not available in this browser. Use a current browser to play.
           </canvas>
-          <p class="canvas-placeholder">Your game board will appear here.</p>
         </div>
         <div class="play-footer">
-          <span class="game-hint">Stay focused and make it through your routine.</span>
-          <button class="primary-button" type="button" data-complete-level>Complete level <span aria-hidden="true">→</span></button>
+          <p class="game-hint" id="game-hint">Collect the data cores, avoid patrols, and reach extraction.</p>
+          <span class="controls-hint">MOVE <kbd>WASD</kbd> / <kbd>↑↓←→</kbd> <span class="hint-divider">·</span> PAUSE <kbd>ESC</kbd></span>
         </div>
       </section>
 
@@ -109,6 +110,7 @@
             <button class="secondary-button menu-button" type="button" data-restart-level>Restart level</button>
             <button class="secondary-button menu-button" type="button" data-screen-target="settings" data-return="pause-screen">Settings</button>
             <button class="text-button" type="button" data-screen-target="level-select">Quit to levels</button>
+            <button class="text-button exit-button" type="button" data-exit-game>Exit game</button>
           </nav>
         </div>
       </section>
@@ -143,11 +145,12 @@
         </header>
         <div class="center-panel instructions-panel">
           <p class="eyebrow">HOW TO PLAY</p>
-          <h1 id="instructions-title">Make the morning yours.</h1>
+          <h1 id="instructions-title">Stay invisible. Get out clean.</h1>
           <ol class="instruction-list">
-            <li><span>01</span><div><strong>Choose a level</strong><p>Pick the morning routine that matches your challenge.</p></div></li>
-            <li><span>02</span><div><strong>Watch the clock</strong><p>Use your time wisely as you work through the game board.</p></div></li>
-            <li><span>03</span><div><strong>Finish strong</strong><p>Complete the level to see your results and try again.</p></div></li>
+            <li><span>01</span><div><strong>Move quietly</strong><p>Use WASD or the arrow keys to navigate the facility.</p></div></li>
+            <li><span>02</span><div><strong>Avoid patrols</strong><p>Red patrol drones will end your run if they catch you.</p></div></li>
+            <li><span>03</span><div><strong>Collect the data</strong><p>Gather every green data core before going to extraction.</p></div></li>
+            <li><span>04</span><div><strong>Reach extraction</strong><p>Enter the cyan exit zone with all data cores to clear the level.</p></div></li>
           </ol>
           <button class="primary-button menu-button" type="button" data-screen-target="level-select">Choose a level</button>
         </div>
@@ -159,17 +162,17 @@
           <span class="menu-tag" id="results-level">LEVEL 01</span>
         </header>
         <div class="center-panel results-panel">
-          <div class="result-badge" aria-hidden="true">✓</div>
-          <p class="eyebrow">NICE WORK</p>
-          <h1 id="results-title">Morning mastered.</h1>
-          <p class="hero-description">Your results are ready. Keep building that routine.</p>
+          <div class="result-badge" id="result-badge" aria-hidden="true">✓</div>
+          <p class="eyebrow" id="results-eyebrow">CLEAN EXTRACTION</p>
+          <h1 id="results-title">Mission complete.</h1>
+          <p class="hero-description" id="results-panel-copy">All data secured. Excellent work.</p>
           <div class="result-stats">
             <div><span>LEVEL</span><strong id="result-level-number">01</strong></div>
             <div><span>POINTS</span><strong id="result-score">000</strong></div>
             <div><span>TIME</span><strong id="result-time">--:--</strong></div>
           </div>
           <nav class="panel-actions result-actions" aria-label="Results actions">
-            <button class="primary-button menu-button" type="button" data-screen-target="level-select">Play again</button>
+            <button class="primary-button menu-button" type="button" id="retry-level">Play again</button>
             <button class="secondary-button menu-button" type="button" data-screen-target="main-menu">Main menu</button>
           </nav>
         </div>
@@ -250,6 +253,23 @@
         <h2 id="ring-title">Time to rise.</h2>
         <p class="ring-label" id="ring-label"></p>
         <button class="primary-button dismiss-button" id="dismiss-alarm" type="button">I'm awake</button>
+      </div>
+    </dialog>
+    <dialog class="alarm-dialog" id="exit-dialog" aria-labelledby="exit-title">
+      <div class="alarm-form">
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow">LEAVE THE FACILITY</p>
+            <h2 id="exit-title">Exit the game?</h2>
+          </div>
+          <button class="icon-button close-button" id="cancel-exit" type="button" aria-label="Stay in game">×</button>
+        </div>
+        <p class="hero-description">Your current run will end. You can close this tab to leave.</p>
+        <p class="exit-fallback" id="exit-fallback" hidden>This browser did not allow the tab to close. You can close it manually.</p>
+        <div class="dialog-actions">
+          <button class="secondary-button" id="stay-in-game" type="button">Keep playing</button>
+          <button class="primary-button" id="confirm-exit" type="button">Exit game</button>
+        </div>
       </div>
     </dialog>
     <p class="sr-only" id="status-message" role="status" aria-live="polite"></p>

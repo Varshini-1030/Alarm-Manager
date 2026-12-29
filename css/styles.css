@@ -904,6 +904,7 @@ input:focus-visible {
 
 .canvas-frame canvas {
   position: absolute;
+  display: block;
   width: 100%;
   height: 100%;
 }
@@ -957,6 +958,7 @@ input:focus-visible {
 
 .setting-row {
   display: flex;
+  flex-wrap: wrap;
   min-height: 70px;
   align-items: center;
   justify-content: space-between;
@@ -1035,6 +1037,16 @@ input:focus-visible {
   font-size: 28px;
 }
 
+.result-badge.is-danger {
+  border-color: #8a3445;
+  background: #2a121b;
+  color: #ff8292;
+}
+
+.results-panel.is-failed .eyebrow {
+  color: #ff8292;
+}
+
 .result-stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1076,6 +1088,56 @@ input:focus-visible {
   border: 0;
   background: transparent;
   cursor: pointer;
+}
+
+.exit-button {
+  color: #ff8292;
+}
+
+.exit-button:hover {
+  color: #ffb0bb;
+}
+
+.game-hint {
+  max-width: 470px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.controls-hint {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+}
+
+.controls-hint kbd {
+  padding: 3px 5px;
+  border: 1px solid #294052;
+  border-radius: 4px;
+  background: #0b1421;
+  color: #d7e8ef;
+  font: inherit;
+  letter-spacing: 0;
+}
+
+.hint-divider {
+  color: var(--accent);
+}
+
+.exit-fallback {
+  margin: 0;
+  color: #ff8292;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.canvas-frame canvas {
+  touch-action: none;
 }
 
 @media (max-width: 700px) {
@@ -1120,6 +1182,14 @@ input:focus-visible {
   .canvas-frame {
     min-height: 260px;
   }
+
+  .play-footer {
+    align-items: flex-start;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+    padding: 14px 0;
+  }
 }
 
 @media (max-width: 420px) {
@@ -1142,4 +1212,13 @@ input:focus-visible {
   .result-actions {
     grid-template-columns: 1fr;
   }
+}
+
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  scroll-behavior: auto !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
 }
