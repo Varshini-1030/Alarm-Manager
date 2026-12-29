@@ -2,6 +2,7 @@
 
 const STORAGE_KEY = "alarm-manager.alarms";
 const SETTINGS_KEY = "alarm-manager.game-settings";
+const PROGRESS_KEY = "alarm-manager.campaign-progress";
 const alarmList = document.querySelector("#alarm-list");
 const alarmCount = document.querySelector("#alarm-count");
 const emptyState = document.querySelector("#empty-state");
@@ -15,13 +16,22 @@ const ringLabel = document.querySelector("#ring-label");
 const gameScreens = document.querySelectorAll("[data-game-screen]");
 const canvas = document.querySelector("#game-canvas");
 const context = canvas.getContext("2d");
-const soundSetting = document.querySelector("#setting-sound");
+const musicSetting = document.querySelector("#setting-music");
+const sfxSetting = document.querySelector("#setting-sfx");
+const musicVolumeSetting = document.querySelector("#setting-music-volume");
+const sfxVolumeSetting = document.querySelector("#setting-sfx-volume");
+const musicVolumeOutput = document.querySelector("#music-volume-output");
+const sfxVolumeOutput = document.querySelector("#sfx-volume-output");
 const motionSetting = document.querySelector("#setting-motion");
 const exitDialog = document.querySelector("#exit-dialog");
 
 let alarms = loadAlarms();
 let ringingAlarmId = null;
 let audioContext = null;
+let musicGain = null;
+let musicVoices = [];
+let musicInterval = null;
+let musicStep = 0;
 let sirenOscillator = null;
 let sirenGain = null;
 let sirenInterval = null;
@@ -30,13 +40,19 @@ let activeScreen = "main-menu";
 let settingsReturnScreen = "main-menu";
 let selectedLevel = 1;
 let gameSettings = loadGameSettings();
+let campaignProgress = loadCampaignProgress();
 let gameState = null;
 let pressedKeys = new Set();
 let previousFrameTime = 0;
 let gameFrameRequested = false;
 const worldSize = { width: 960, height: 480 };
 
-soundSetting.checked = gameSettings.sound;
+musicSetting.checked = gameSettings.musicEnabled;
+sfxSetting.checked = gameSettings.sfxEnabled;
+musicVolumeSetting.value = String(Math.round(gameSettings.musicVolume * 100));
+sfxVolumeSetting.value = String(Math.round(gameSettings.sfxVolume * 100));
+musicVolumeOutput.value = `${musicVolumeSetting.value}%`;
+sfxVolumeOutput.value = `${sfxVolumeSetting.value}%`;
 motionSetting.checked = gameSettings.reducedMotion;
 document.documentElement.classList.toggle("reduce-motion", gameSettings.reducedMotion);
 
@@ -51,6 +67,8 @@ function showGameScreen(id) {
     screen.hidden = screen !== targetScreen;
   }
   activeScreen = id;
+  if (id === "level-select") renderLevelSelect();
+  if (gameSettings.musicEnabled) startBackgroundMusic();
   if (id !== "game-screen") pressedKeys.clear();
   if (id === "game-screen") {
     if (gameState && gameState.alarmTier === "critical") startSiren();
@@ -103,6 +121,9 @@ for (const button of document.querySelectorAll("[data-start-level]")) {
     startLevel(Number(button.dataset.startLevel));
   });
 }
+document.querySelector("#next-level").addEventListener("click", () => {
+  startLevel(selectedLevel + 1);
+});
 
 document.querySelector("#settings-back").addEventListener("click", () => {
   showGameScreen(settingsReturnScreen);
@@ -116,15 +137,33 @@ document.querySelector("[data-restart-level]").addEventListener("click", () => {
 document.querySelector("#retry-level").addEventListener("click", () => {
   startLevel(selectedLevel);
 });
-soundSetting.addEventListener("change", () => {
-  gameSettings.sound = soundSetting.checked;
+musicSetting.addEventListener("change", () => {
+  gameSettings.musicEnabled = musicSetting.checked;
   saveGameSettings();
-  if (!gameSettings.sound) {
+  if (gameSettings.musicEnabled) startBackgroundMusic();
+  else stopBackgroundMusic();
+});
+sfxSetting.addEventListener("change", () => {
+  gameSettings.sfxEnabled = sfxSetting.checked;
+  saveGameSettings();
+  if (!gameSettings.sfxEnabled) {
     stopSiren();
   } else if (activeScreen === "game-screen" && gameState && gameState.alarmTier === "critical") {
     startSiren();
   }
 });
+musicVolumeSetting.addEventListener("input", () => {
+  gameSettings.musicVolume = Number(musicVolumeSetting.value) / 100;
+  musicVolumeOutput.value = `${musicVolumeSetting.value}%`;
+  updateAudioGain();
+});
+musicVolumeSetting.addEventListener("change", saveGameSettings);
+sfxVolumeSetting.addEventListener("input", () => {
+  gameSettings.sfxVolume = Number(sfxVolumeSetting.value) / 100;
+  sfxVolumeOutput.value = `${sfxVolumeSetting.value}%`;
+  updateAudioGain();
+});
+sfxVolumeSetting.addEventListener("change", saveGameSettings);
 motionSetting.addEventListener("change", () => {
   gameSettings.reducedMotion = motionSetting.checked;
   document.documentElement.classList.toggle("reduce-motion", gameSettings.reducedMotion);
@@ -146,10 +185,24 @@ document.querySelector("#confirm-exit").addEventListener("click", () => {
 
 const levelDefinitions = {
   1: {
-    duration: 180,
+    name: "Training facility",
+    heading: "Learn the facility. Get out clean.",
+    brief: "MOVEMENT // ACCESS // BASIC PATROLS",
+    description: "Learn movement and access, recover four training files, hack the practice terminal, and extract.",
+    difficulty: "BEGINNER",
+    duration: 210,
+    requiresCard: true,
+    requiresLaserShutdown: false,
+    requiresSecurityShutdown: false,
+    objectives: [
+      { id: "access", label: "Acquire the access card", type: "card" },
+      { id: "training-data", label: "Recover training data", type: "data" },
+      { id: "practice-hack", label: "Hack the practice terminal", type: "terminals" },
+      { id: "training-extract", label: "Reach extraction", type: "extraction" }
+    ],
     cores: [[150, 100], [360, 380], [540, 110], [730, 190]],
     accessCard: { x: 130, y: 320 },
-    terminal: { x: 850, y: 100, label: "UPLOAD TERMINAL" },
+    terminals: [{ x: 850, y: 100, label: "PRACTICE TERMINAL" }],
     doors: [{ x: 480, y: 68, width: 26, height: 108, open: false, label: "SECURITY GATE" }],
     walls: [
       { x: 220, y: 65, width: 34, height: 170 },
@@ -174,10 +227,28 @@ const levelDefinitions = {
     ]
   },
   2: {
-    duration: 150,
+    name: "Security corridor",
+    heading: "Break through the security corridor.",
+    brief: "ADVANCED PATROLS // CAMERAS // LASER ARRAYS",
+    description: "Outmaneuver advanced patrols, disable both laser arrays, recover five files, hack two relays, and extract.",
+    difficulty: "ADVANCED",
+    duration: 210,
+    requiresCard: true,
+    requiresLaserShutdown: true,
+    requiresSecurityShutdown: false,
+    objectives: [
+      { id: "corridor-access", label: "Acquire the corridor access card", type: "card" },
+      { id: "corridor-data", label: "Recover corridor data", type: "data" },
+      { id: "laser-array", label: "Disable both laser arrays", type: "lasers" },
+      { id: "relay-hacks", label: "Hack both security relays", type: "terminals" },
+      { id: "corridor-extract", label: "Reach extraction", type: "extraction" }
+    ],
     cores: [[120, 100], [300, 390], [475, 130], [650, 380], [840, 115]],
     accessCard: { x: 105, y: 350 },
-    terminal: { x: 850, y: 420, label: "CONTROL TERMINAL" },
+    terminals: [
+      { x: 500, y: 110, label: "NORTH RELAY" },
+      { x: 850, y: 420, label: "SOUTH RELAY" }
+    ],
     doors: [{ x: 610, y: 285, width: 26, height: 110, open: false, label: "CONTROL GATE" }],
     walls: [
       { x: 180, y: 90, width: 34, height: 220 },
@@ -203,10 +274,29 @@ const levelDefinitions = {
     ]
   },
   3: {
-    duration: 120,
+    name: "Final infiltration",
+    heading: "Shut the facility down.",
+    brief: "FINAL INFILTRATION // ENCRYPTED DATA // MAINFRAME",
+    description: "Recover six encrypted fragments, hack three terminals, shut down the main security system, and extract.",
+    difficulty: "EXPERT",
+    duration: 270,
+    requiresCard: false,
+    requiresLaserShutdown: false,
+    requiresSecurityShutdown: true,
+    objectives: [
+      { id: "vault-data", label: "Recover all encrypted data", type: "data" },
+      { id: "vault-terminals", label: "Hack all three terminals", type: "terminals" },
+      { id: "main-shutdown", label: "Shut down main security", type: "shutdown" },
+      { id: "final-extract", label: "Escape the facility", type: "extraction" }
+    ],
     cores: [[115, 115], [350, 145], [545, 385], [680, 110], [865, 370], [350, 400]],
-    accessCard: { x: 100, y: 355 },
-    terminal: { x: 850, y: 220, label: "VAULT TERMINAL" },
+    accessCard: null,
+    terminals: [
+      { x: 110, y: 205, label: "ARCHIVE TERMINAL" },
+      { x: 520, y: 160, label: "ENCRYPTION TERMINAL" },
+      { x: 850, y: 220, label: "VAULT TERMINAL" }
+    ],
+    securityShutdown: { x: 875, y: 100, label: "MAIN SECURITY CORE" },
     doors: [{ x: 500, y: 315, width: 26, height: 110, open: false, label: "VAULT GATE" }],
     walls: [
       { x: 155, y: 70, width: 32, height: 190 },
