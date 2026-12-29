@@ -400,12 +400,15 @@ function loadCampaignProgress() {
     if (!parsedProgress || typeof parsedProgress !== "object") {
       throw new Error("Saved campaign progress is invalid.");
     }
-    const completedLevels = Array.isArray(parsedProgress.completedLevels)
+    const hasCompletionRecord = Array.isArray(parsedProgress.completedLevels);
+    const completedLevels = hasCompletionRecord
       ? [...new Set(parsedProgress.completedLevels.filter((level) =>
         Number.isInteger(level) && level >= 1 && level <= 3
       ))]
       : [];
-    const inferredUnlocked = Math.min(3, Math.max(1, ...completedLevels) + 1);
+    const inferredUnlocked = completedLevels.length
+      ? Math.min(3, Math.max(...completedLevels) + 1)
+      : 1;
     const levelStats = {};
     for (let level = 1; level <= 3; level += 1) {
       const savedStats = parsedProgress.levelStats && parsedProgress.levelStats[level];
@@ -423,11 +426,11 @@ function loadCampaignProgress() {
           ? savedStats.lastCompletedAt : null
       };
     }
+    const legacyUnlocked = Number.isInteger(parsedProgress.highestUnlocked)
+      ? Math.max(1, Math.min(3, parsedProgress.highestUnlocked))
+      : 1;
     return {
-      highestUnlocked: Math.max(inferredUnlocked,
-        Number.isInteger(parsedProgress.highestUnlocked)
-          ? Math.max(1, Math.min(3, parsedProgress.highestUnlocked))
-          : 1),
+      highestUnlocked: hasCompletionRecord ? inferredUnlocked : legacyUnlocked,
       completedLevels,
       levelStats,
       totalPlayTime: Number.isFinite(parsedProgress.totalPlayTime)
