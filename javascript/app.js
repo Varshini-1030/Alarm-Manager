@@ -222,17 +222,8 @@ const levelDefinitions = {
       { from: { x: 310, y: 180 }, to: { x: 570, y: 180 }, speed: 72 },
       { from: { x: 660, y: 365 }, to: { x: 860, y: 365 }, speed: 62 }
     ],
-    cameras: [
-      { x: 300, y: 120, angle: Math.PI / 2, sweep: 0.82, sweepSpeed: 0.72 },
-      { x: 700, y: 245, angle: -Math.PI / 2, sweep: 0.65, sweepSpeed: 0.9 }
-    ],
-    lasers: [
-      { from: { x: 285, y: 300 }, to: { x: 390, y: 300 }, control: { x: 345, y: 345 } },
-      {
-        from: { x: 690, y: 265 }, to: { x: 690, y: 395 }, control: { x: 735, y: 420 },
-        moving: { railX: 38, railY: 0, speed: 1.15, phase: 0 }
-      }
-    ]
+    cameras: [],
+    lasers: []
   },
   2: {
     name: "Security corridor",
@@ -852,8 +843,10 @@ function approach(current, target, maximumChange) {
 
 function interactionHint() {
   const player = gameState.player;
-  const cardDistance = Math.hypot(player.x - gameState.accessCard.x, player.y - gameState.accessCard.y);
-  if (!gameState.accessCard.collected && cardDistance < player.radius + 24) {
+  const cardDistance = gameState.accessCard
+    ? Math.hypot(player.x - gameState.accessCard.x, player.y - gameState.accessCard.y)
+    : Infinity;
+  if (gameState.requiresCard && !gameState.accessCard.collected && cardDistance < player.radius + 24) {
     return "E ACQUIRE ACCESS CARD";
   }
 
@@ -873,41 +866,56 @@ function interactionHint() {
   if (nearbyCamera) return `E DISABLE ${nearbyCamera.label}`;
   if (gameState.laserWarning) return "LASER WARNING · MOVE CLEAR OR DISABLE AT THE MARKED CONTROL";
 
-  const terminalDistance = Math.hypot(player.x - gameState.terminal.x, player.y - gameState.terminal.y);
-  if (terminalDistance < player.radius + 38) {
-    return gameState.terminal.active
-      ? "DATA UPLOADED · REACH EXTRACTION"
-      : gameState.accessCard.collected && gameState.cores.every((core) => core.collected)
-        ? "E UPLOAD AT COMPUTER TERMINAL"
-        : "TERMINAL LOCKED · CARD AND ALL DATA REQUIRED";
+  const nearbyTerminal = gameState.terminals.find((terminal) =>
+    Math.hypot(player.x - terminal.x, player.y - terminal.y) < player.radius + 38
+  );
+  if (nearbyTerminal) {
+    return nearbyTerminal.active
+      ? `${nearbyTerminal.label} HACKED`
+      : areTerminalPrerequisitesMet()
+        ? `E HACK ${nearbyTerminal.label}`
+        : gameState.requiresCard && !gameState.accessCard.collected
+          ? "TERMINAL LOCKED · ACCESS CARD REQUIRED"
+          : "TERMINAL LOCKED · RECOVER ALL ENCRYPTED DATA";
+  }
+
+  if (gameState.securityShutdown &&
+      Math.hypot(player.x - gameState.securityShutdown.x, player.y - gameState.securityShutdown.y) < player.radius + 42) {
+    return gameState.securityShutdown.active
+      ? "MAIN SECURITY OFFLINE · REACH EXTRACTION"
+      : isSecurityShutdownReady()
+        ? `E SHUT DOWN ${gameState.securityShutdown.label}`
+        : "MAIN SECURITY LOCKED · HACK ALL TERMINALS FIRST";
   }
 
   const nearbyDoor = gameState.doors.find((door) => distanceToRectangle(player.x, player.y, door) < 52);
   if (nearbyDoor) {
     return nearbyDoor.open
       ? `E CLOSE ${nearbyDoor.label}`
-      : gameState.accessCard.collected
+      : !gameState.requiresCard || gameState.accessCard.collected
         ? `E OPEN ${nearbyDoor.label}`
         : "ACCESS CARD REQUIRED FOR GATE";
   }
 
   const distanceToExit = Math.hypot(player.x - gameState.exit.x, player.y - gameState.exit.y);
   if (distanceToExit < gameState.exit.radius + 38) {
-    return gameState.terminal.active
+    return isMissionReadyForExtraction()
       ? "E ACTIVATE EXTRACTION"
-      : "EXTRACTION LOCKED · UPLOAD DATA AT THE TERMINAL";
+      : "EXTRACTION LOCKED · COMPLETE ALL MISSION OBJECTIVES";
   }
 
-  return gameState.terminal.active
-    ? "DATA UPLOADED · REACH EXTRACTION AND PRESS E"
+  return isMissionReadyForExtraction()
+    ? "MISSION READY · REACH EXTRACTION AND PRESS E"
     : "E INTERACT · HOLD SHIFT TO MOVE STEALTHILY";
 }
 
 function interactWithWorld() {
   if (activeScreen !== "game-screen" || !gameState || gameState.status !== "running") return;
   const player = gameState.player;
-  const distanceToCard = Math.hypot(player.x - gameState.accessCard.x, player.y - gameState.accessCard.y);
-  if (!gameState.accessCard.collected && distanceToCard < player.radius + 24) {
+  const distanceToCard = gameState.accessCard
+    ? Math.hypot(player.x - gameState.accessCard.x, player.y - gameState.accessCard.y)
+    : Infinity;
+  if (gameState.requiresCard && !gameState.accessCard.collected && distanceToCard < player.radius + 24) {
     gameState.accessCard.collected = true;
     gameState.score += 50;
     updateGameHud();
@@ -955,25 +963,60 @@ function interactWithWorld() {
     return;
   }
 
-  const distanceToTerminal = Math.hypot(player.x - gameState.terminal.x, player.y - gameState.terminal.y);
-  if (distanceToTerminal < player.radius + 38) {
-    const ready = gameState.accessCard.collected && gameState.cores.every((core) => core.collected);
-    if (!ready) {
+  const nearbyTerminal = gameState.terminals.find((terminal) =>
+    Math.hypot(player.x - terminal.x, player.y - terminal.y) < player.radius + 38
+  );
+  if (nearbyTerminal) {
+    if (!areTerminalPrerequisitesMet()) {
       document.querySelector("#game-hint").textContent =
-        "Upload locked. Secure the access card and every encrypted data core first.";
+        gameState.requiresCard && !gameState.accessCard.collected
+          ? "Terminal locked. Find the access card first."
+          : "Terminal locked. Recover every encrypted data fragment first.";
       return;
     }
-    if (gameState.terminal.active) {
-      document.querySelector("#game-hint").textContent = "Data already uploaded. Proceed to extraction.";
+    if (nearbyTerminal.active) {
+      document.querySelector("#game-hint").textContent = `${nearbyTerminal.label} already hacked.`;
       return;
     }
-    gameState.terminal.active = true;
-    gameState.score += 250;
+    nearbyTerminal.active = true;
+    gameState.score += 200;
     updateGameHud();
-    playGameTone(850, 0.12);
-    window.setTimeout(() => playGameTone(1120, 0.16), 130);
+    playGameTone(850, 0.12, 0.75);
+    window.setTimeout(() => playGameTone(1120, 0.16, 0.75), 130);
     document.querySelector("#game-hint").textContent =
-      "Upload complete. Reach the extraction zone and press E.";
+      `${nearbyTerminal.label} hacked. ${gameState.terminals.filter((terminal) => !terminal.active).length} terminal(s) remain.`;
+    return;
+  }
+
+  if (gameState.securityShutdown &&
+      Math.hypot(player.x - gameState.securityShutdown.x, player.y - gameState.securityShutdown.y) < player.radius + 42) {
+    if (!isSecurityShutdownReady()) {
+      document.querySelector("#game-hint").textContent =
+        "Main security remains locked. Recover the encrypted data and hack all three terminals.";
+      return;
+    }
+    if (gameState.securityShutdown.active) {
+      document.querySelector("#game-hint").textContent = "Main security is already offline. Proceed to extraction.";
+      return;
+    }
+    gameState.securityShutdown.active = true;
+    for (const camera of gameState.cameras) {
+      camera.disabled = true;
+      camera.detected = false;
+    }
+    for (const laser of gameState.lasers) {
+      laser.disabled = true;
+      laser.warning = false;
+    }
+    gameState.cameraDetected = false;
+    gameState.laserContact = false;
+    gameState.laserWarning = false;
+    gameState.score += 350;
+    updateGameHud();
+    playGameTone(180, 0.3, 0.8);
+    window.setTimeout(() => playGameTone(110, 0.4, 0.8), 180);
+    document.querySelector("#game-hint").textContent =
+      "Main security shutdown complete. Reach extraction.";
     return;
   }
 
@@ -981,7 +1024,7 @@ function interactWithWorld() {
     distanceToRectangle(player.x, player.y, door) < 52
   );
   if (nearbyDoor) {
-    if (!gameState.accessCard.collected) {
+    if (gameState.requiresCard && !gameState.accessCard.collected) {
       if (!increaseAlarm(8)) return;
       document.querySelector("#game-hint").textContent =
         "ACCESS DENIED. Gate tampering raised the alarm. Find an access card.";
@@ -1001,9 +1044,9 @@ function interactWithWorld() {
 
   const distanceToExit = Math.hypot(player.x - gameState.exit.x, player.y - gameState.exit.y);
   if (distanceToExit < gameState.exit.radius + 38) {
-    if (!gameState.terminal.active) {
+    if (!isMissionReadyForExtraction()) {
       document.querySelector("#game-hint").textContent =
-        "Extraction locked. Acquire the card, secure all data, and upload it at the terminal.";
+        "Extraction locked. Complete every mission objective before calling the extraction team.";
       return;
     }
     finishGame(true);
@@ -1014,20 +1057,31 @@ function interactWithWorld() {
     "Nothing in reach. Find the access card, encrypted data, or computer terminal.";
 }
 
-function playGameTone(frequency, duration) {
-  if (!gameSettings.sound) return;
+function getAudioContext() {
   try {
     const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextConstructor) return;
+    if (!AudioContextConstructor) return null;
     audioContext = audioContext || new AudioContextConstructor();
     if (audioContext.state === "suspended") {
       audioContext.resume().catch((error) => console.error("Could not resume game audio.", error));
     }
+    return audioContext;
+  } catch (error) {
+    console.error("Could not initialize game audio.", error);
+    return null;
+  }
+}
+
+function playGameTone(frequency, duration, volumeScale = 1) {
+  if (!gameSettings.sfxEnabled || gameSettings.sfxVolume === 0) return;
+  try {
+    const audio = getAudioContext();
+    if (!audio) return;
     const oscillator = audioContext.createOscillator();
     const gain = audioContext.createGain();
     oscillator.type = "sine";
     oscillator.frequency.value = frequency;
-    gain.gain.value = 0.045;
+    gain.gain.value = 0.045 * gameSettings.sfxVolume * volumeScale;
     oscillator.connect(gain);
     gain.connect(audioContext.destination);
     oscillator.start();
@@ -1037,22 +1091,107 @@ function playGameTone(frequency, duration) {
   }
 }
 
-function startSiren() {
-  if (!gameSettings.sound || sirenOscillator) return;
+function startBackgroundMusic() {
+  if (!gameSettings.musicEnabled || musicGain) return;
   try {
-    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextConstructor) return;
-    audioContext = audioContext || new AudioContextConstructor();
-    if (audioContext.state === "suspended") {
-      audioContext.resume().catch((error) => console.error("Could not resume game audio.", error));
+    const audio = getAudioContext();
+    if (!audio) return;
+    musicGain = audio.createGain();
+    musicGain.gain.value = gameSettings.musicVolume * 0.22;
+    musicGain.connect(audio.destination);
+    const voices = [
+      { type: "sine", frequency: 55, volume: 0.16 },
+      { type: "triangle", frequency: 110, volume: 0.07 },
+      { type: "sine", frequency: 220, volume: 0.04 }
+    ];
+    musicVoices = voices.map((voice) => {
+      const oscillator = audio.createOscillator();
+      const voiceGain = audio.createGain();
+      oscillator.type = voice.type;
+      oscillator.frequency.value = voice.frequency;
+      voiceGain.gain.value = voice.volume;
+      oscillator.connect(voiceGain);
+      voiceGain.connect(musicGain);
+      oscillator.start();
+      return { oscillator, gain: voiceGain };
+    });
+    const melody = [220, 246.94, 196, 174.61, 220, 164.81, 196, 246.94];
+    musicStep = 0;
+    musicInterval = window.setInterval(() => {
+      if (!audioContext || !musicVoices[2]) return;
+      musicStep = (musicStep + 1) % melody.length;
+      musicVoices[2].oscillator.frequency.setTargetAtTime(
+        melody[musicStep],
+        audioContext.currentTime,
+        0.28
+      );
+    }, 1350);
+  } catch (error) {
+    console.error("Could not start background music.", error);
+    stopBackgroundMusic();
+  }
+}
+
+function stopBackgroundMusic() {
+  if (musicInterval !== null) {
+    window.clearInterval(musicInterval);
+    musicInterval = null;
+  }
+  for (const voice of musicVoices) {
+    try {
+      voice.oscillator.stop();
+    } catch (error) {
+      console.error("Could not stop a music voice cleanly.", error);
     }
-    sirenOscillator = audioContext.createOscillator();
-    sirenGain = audioContext.createGain();
+    voice.oscillator.disconnect();
+    voice.gain.disconnect();
+  }
+  musicVoices = [];
+  if (musicGain) musicGain.disconnect();
+  musicGain = null;
+}
+
+function updateAudioGain() {
+  if (!audioContext) return;
+  if (musicGain) {
+    musicGain.gain.setTargetAtTime(
+      gameSettings.musicVolume * 0.22,
+      audioContext.currentTime,
+      0.04
+    );
+  }
+  if (sirenGain) {
+    sirenGain.gain.setTargetAtTime(
+      gameSettings.sfxEnabled ? gameSettings.sfxVolume * 0.032 : 0,
+      audioContext.currentTime,
+      0.04
+    );
+  }
+}
+
+function playFootstep(stealth) {
+  playGameTone(stealth ? 88 : 126, 0.045, 0.18);
+}
+
+function playMissionJingle(won) {
+  const notes = won ? [523.25, 659.25, 783.99, 1046.5] : [392, 329.63, 261.63, 196];
+  for (const [index, frequency] of notes.entries()) {
+    window.setTimeout(() => playGameTone(frequency, 0.18, 0.7), index * 135);
+  }
+}
+
+function startSiren() {
+  if (!gameSettings.sfxEnabled || sirenOscillator) return;
+  try {
+    const audio = getAudioContext();
+    if (!audio) return;
+    sirenOscillator = audio.createOscillator();
+    sirenGain = audio.createGain();
     sirenOscillator.type = "sine";
     sirenOscillator.frequency.value = 520;
-    sirenGain.gain.value = 0.018;
+    sirenGain.gain.value = gameSettings.sfxVolume * 0.032;
     sirenOscillator.connect(sirenGain);
-    sirenGain.connect(audioContext.destination);
+    sirenGain.connect(audio.destination);
     sirenOscillator.start();
     sirenInterval = window.setInterval(() => {
       if (!sirenOscillator || !audioContext) return;
@@ -1077,11 +1216,11 @@ function stopSiren() {
   if (sirenOscillator) {
     try {
       sirenOscillator.stop();
-      sirenOscillator.disconnect();
-      if (sirenGain) sirenGain.disconnect();
     } catch (error) {
       console.error("Could not stop the security siren cleanly.", error);
     }
+    sirenOscillator.disconnect();
+    if (sirenGain) sirenGain.disconnect();
   }
   sirenOscillator = null;
   sirenGain = null;
@@ -1175,6 +1314,7 @@ function updatePatrolGuard(guard, player, deltaTime) {
   guard.seesPlayer = seesCandidate && guard.suspicion >= 0.35;
 
   if (guard.seesPlayer) {
+    if (guard.mode !== "chase") playGameTone(760, 0.12, 0.6);
     guard.mode = "chase";
     guard.lastKnown = { x: player.x, y: player.y };
     guard.searchTime = 3.8;
@@ -1236,6 +1376,7 @@ function updateCamera(camera, player) {
     player.x,
     player.y
   ) && hasLineOfSight(camera.x, camera.y, player.x, player.y);
+  if (camera.detected && !camera.identified) playGameTone(880, 0.13, 0.65);
   if (camera.detected) camera.identified = true;
 }
 
@@ -1306,6 +1447,11 @@ function updateGame(deltaTime) {
   player.animationTime += deltaTime * (player.isMoving ? 9 : 2);
   if (wasStealth !== player.isStealth) updateGameHud();
   movePlayer(player.vx * deltaTime, player.vy * deltaTime);
+  player.footstepTimer = Math.max(0, player.footstepTimer - deltaTime);
+  if (player.isMoving && player.footstepTimer === 0) {
+    playFootstep(player.isStealth);
+    player.footstepTimer = player.isStealth ? 0.48 : 0.32;
+  }
 
   for (const guard of gameState.guards) {
     updatePatrolGuard(guard, player, deltaTime);
@@ -1363,8 +1509,10 @@ function finishGame(won, failureReason = "detected") {
   if (won) {
     gameState.extracted = true;
     gameState.score += Math.max(0, 500 - Math.floor(gameState.elapsed * 5));
+    completeCampaignLevel(selectedLevel);
   }
   stopSiren();
+  playMissionJingle(won);
 
   const resultPanel = document.querySelector(".results-panel");
   const resultBadge = document.querySelector("#result-badge");
@@ -1381,11 +1529,12 @@ function finishGame(won, failureReason = "detected") {
     : failureReason === "timeout" ? "Time ran out."
       : failureReason === "health" ? "Your health reached zero." : "Security reached lockdown.";
   document.querySelector("#results-panel-copy").textContent = won
-    ? "Data uploaded and extraction complete. Excellent work."
+    ? `${levelDefinitions[selectedLevel].name} complete. All mission conditions met; extraction confirmed.`
       : failureReason === "timeout" ? "The operation window closed before extraction. Retry and move quickly."
         : failureReason === "health" ? "The patrol overwhelmed your agent. Retry and avoid direct contact."
           : "The alarm reached 100% and security locked down the facility. Retry with a stealthier route.";
-  document.querySelector("#retry-level").textContent = won ? "Play again" : "Retry level";
+  document.querySelector("#retry-level").textContent = won ? "Replay mission" : "Retry mission";
+  document.querySelector("#next-level").hidden = !won || selectedLevel >= 3;
   updateGameHud();
   document.querySelector("#result-score").textContent = String(gameState.score).padStart(3, "0");
   document.querySelector("#result-time").textContent = formatGameTime(gameState.elapsed);
@@ -1469,8 +1618,9 @@ function drawGame() {
   for (const camera of gameState.cameras) drawSecurityCamera(camera);
   for (const laser of gameState.lasers) drawLaser(laser);
   drawExtractionZone();
-  if (!gameState.accessCard.collected) drawAccessCard();
-  drawTerminal();
+  if (gameState.accessCard && !gameState.accessCard.collected) drawAccessCard();
+  for (const terminal of gameState.terminals) drawTerminal(terminal);
+  if (gameState.securityShutdown) drawSecurityShutdown();
   for (const core of gameState.cores) {
     if (!core.collected) drawCore(core);
   }
@@ -1577,7 +1727,7 @@ function drawLaser(laser) {
 }
 
 function drawExtractionZone() {
-  const ready = gameState.terminal.active;
+  const ready = isMissionReadyForExtraction();
   const pulse = gameSettings.reducedMotion ? 0 : Math.sin(gameState.elapsed * 3) * 2;
   const radius = gameState.exit.radius + pulse;
   context.beginPath();
@@ -1617,8 +1767,7 @@ function drawAccessCard() {
   context.restore();
 }
 
-function drawTerminal() {
-  const terminal = gameState.terminal;
+function drawTerminal(terminal) {
   const active = terminal.active;
   const glow = active ? "#48e49a" : "#71efff";
   context.save();
@@ -1636,6 +1785,27 @@ function drawTerminal() {
   context.fillStyle = active ? "#aaffd4" : "#b9f8ff";
   context.fillRect(-7, 4, 14, 2);
   context.fillRect(-5, 9, 10, 2);
+  context.restore();
+}
+
+function drawSecurityShutdown() {
+  const console = gameState.securityShutdown;
+  const active = console.active;
+  const color = active ? "#48e49a" : "#ff5269";
+  context.save();
+  context.translate(console.x, console.y);
+  context.shadowBlur = gameSettings.reducedMotion ? 0 : 14;
+  context.shadowColor = color;
+  context.fillStyle = active ? "#123c32" : "#351725";
+  context.fillRect(-18, -18, 36, 36);
+  context.shadowBlur = 0;
+  context.strokeStyle = color;
+  context.lineWidth = 2;
+  context.strokeRect(-18, -18, 36, 36);
+  context.fillStyle = active ? "#aaffd4" : "#ff9eab";
+  context.font = "700 14px 'DM Sans', sans-serif";
+  context.textAlign = "center";
+  context.fillText(active ? "✓" : "!", 0, 5);
   context.restore();
 }
 
@@ -1959,18 +2129,19 @@ function checkAlarms(now) {
 }
 
 function playAlarmTone() {
-  if (!gameSettings.sound) return;
+  if (!gameSettings.sfxEnabled || gameSettings.sfxVolume === 0) return;
   try {
-    audioContext = audioContext || new AudioContext();
-    const oscillator = audioContext.createOscillator();
-    const gain = audioContext.createGain();
+    const audio = getAudioContext();
+    if (!audio) return;
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
     oscillator.type = "sine";
     oscillator.frequency.value = 660;
-    gain.gain.value = 0.08;
+    gain.gain.value = 0.08 * gameSettings.sfxVolume;
     oscillator.connect(gain);
-    gain.connect(audioContext.destination);
+    gain.connect(audio.destination);
     oscillator.start();
-    oscillator.stop(audioContext.currentTime + 0.35);
+    oscillator.stop(audio.currentTime + 0.35);
   } catch (error) {
     console.error("Could not play the alarm tone.", error);
   }

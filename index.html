@@ -39,30 +39,33 @@
       <section class="game-screen content-screen" id="level-select" data-game-screen aria-labelledby="level-title" hidden>
         <header class="screen-header">
           <button class="text-button" type="button" data-screen-target="main-menu">← Main menu</button>
-          <span class="menu-tag">CHOOSE YOUR CHALLENGE</span>
+          <span class="menu-tag" id="campaign-progress">0 / 3 MISSIONS COMPLETE</span>
         </header>
         <div class="screen-content">
           <p class="eyebrow">LEVEL SELECT</p>
-          <h1 id="level-title">Pick your route.</h1>
-          <p class="hero-description">Each sector adds patrols, obstacles, and more data to recover.</p>
+          <h1 id="level-title">Choose your operation.</h1>
+          <p class="hero-description">Complete each mission to unlock the next operation.</p>
           <div class="level-grid" aria-label="Available levels">
             <button class="level-card" type="button" data-start-level="1">
               <span class="level-number">01</span>
-              <strong>Training wing</strong>
-              <span>Four data cores. Two patrol routes.</span>
-              <span class="level-status">READY TO PLAY <span aria-hidden="true">→</span></span>
+              <span class="level-difficulty">BEGINNER</span>
+              <strong class="level-name">Training facility</strong>
+              <span class="level-description">Movement, access and basic guards.</span>
+              <span class="level-status"><span data-level-state>UNLOCKED</span><span data-level-arrow aria-hidden="true">→</span></span>
             </button>
             <button class="level-card" type="button" data-start-level="2">
               <span class="level-number">02</span>
-              <strong>Control sector</strong>
-              <span>Five cores. Three active patrols.</span>
-              <span class="level-status">READY TO PLAY <span aria-hidden="true">→</span></span>
+              <span class="level-difficulty">ADVANCED</span>
+              <strong class="level-name">Security corridor</strong>
+              <span class="level-description">Advanced guards, cameras and laser traps.</span>
+              <span class="level-status"><span data-level-state>LOCKED</span><span data-level-arrow aria-hidden="true" hidden>→</span></span>
             </button>
             <button class="level-card" type="button" data-start-level="3">
               <span class="level-number">03</span>
-              <strong>Night vault</strong>
-              <span>Six cores. No room for mistakes.</span>
-              <span class="level-status">READY TO PLAY <span aria-hidden="true">→</span></span>
+              <span class="level-difficulty">EXPERT</span>
+              <strong class="level-name">Final infiltration</strong>
+              <span class="level-description">Encrypted data, three hacks and main security.</span>
+              <span class="level-status"><span data-level-state>LOCKED</span><span data-level-arrow aria-hidden="true" hidden>→</span></span>
             </button>
           </div>
         </div>
@@ -80,7 +83,7 @@
         </header>
         <div class="play-heading">
           <div>
-            <p class="eyebrow">MORNING ROUTINE</p>
+            <p class="eyebrow" id="game-mission-brief">MOVEMENT // ACCESS // BASIC PATROLS</p>
             <h1 id="game-title">Secure the facility data.</h1>
           </div>
           <div class="game-hud" aria-label="Game status">
@@ -107,28 +110,7 @@
             <h2 id="objectives-title">Mission objectives</h2>
             <span id="objective-summary">0 / 4 complete</span>
           </div>
-          <ol class="objective-list">
-            <li id="objective-card">
-              <span class="objective-index">01</span>
-              <span class="objective-name">Acquire access card</span>
-              <strong id="objective-card-status">SEARCH</strong>
-            </li>
-            <li id="objective-data">
-              <span class="objective-index">02</span>
-              <span class="objective-name">Recover encrypted data</span>
-              <strong id="objective-data-status">0 / 0</strong>
-            </li>
-            <li id="objective-terminal">
-              <span class="objective-index">03</span>
-              <span class="objective-name">Upload at computer terminal</span>
-              <strong id="objective-terminal-status">LOCKED</strong>
-            </li>
-            <li id="objective-extraction">
-              <span class="objective-index">04</span>
-              <span class="objective-name">Reach extraction</span>
-              <strong id="objective-extraction-status">LOCKED</strong>
-            </li>
-          </ol>
+          <ol class="objective-list" id="objective-list"></ol>
         </section>
         <p class="alarm-warning" id="alarm-warning" data-tier="safe" role="status" aria-live="polite">
           Security clear. Stay out of patrol detection zones.
@@ -173,9 +155,23 @@
           <h1 id="settings-title">Settings</h1>
           <fieldset class="settings-options">
             <legend class="sr-only">Game settings</legend>
-            <label class="setting-row" for="setting-sound">
-              <span><strong>Sound</strong><small>Game sounds and alarm effects</small></span>
-              <input id="setting-sound" type="checkbox" checked>
+            <label class="setting-row" for="setting-music">
+              <span><strong>Background music</strong><small>Enable or mute the ambient game soundtrack</small></span>
+              <input id="setting-music" type="checkbox" checked>
+            </label>
+            <label class="setting-row" for="setting-sfx">
+              <span><strong>Sound effects</strong><small>Footsteps, alerts, alarms and mission sounds</small></span>
+              <input id="setting-sfx" type="checkbox" checked>
+            </label>
+            <label class="setting-row setting-volume-row" for="setting-music-volume">
+              <span><strong>Music volume</strong><small>Adjust the background soundtrack</small></span>
+              <input id="setting-music-volume" type="range" min="0" max="100" step="1" value="42">
+              <output id="music-volume-output" for="setting-music-volume">42%</output>
+            </label>
+            <label class="setting-row setting-volume-row" for="setting-sfx-volume">
+              <span><strong>Effects volume</strong><small>Adjust alerts and interaction sounds</small></span>
+              <input id="setting-sfx-volume" type="range" min="0" max="100" step="1" value="58">
+              <output id="sfx-volume-output" for="setting-sfx-volume">58%</output>
             </label>
             <label class="setting-row" for="setting-motion">
               <span><strong>Reduced motion</strong><small>Reduce animated effects</small></span>
@@ -197,7 +193,7 @@
           <ol class="instruction-list">
             <li><span>01</span><div><strong>Move and stay stealthy</strong><p>Use WASD or arrow keys. Hold Shift to move slower and shrink guard and camera detection range.</p></div></li>
             <li><span>02</span><div><strong>Manage the alarm</strong><p>Security moves from Safe (0–25%) through Suspicious (26–50%), Dangerous (51–75%), and Critical (76–99%). Break line of sight to let it fall; Shift reduces your detection range. At 100%, the mission fails.</p></div></li>
-            <li><span>03</span><div><strong>Control the security network</strong><p>Find the access card, recover data, and upload it at the terminal. Use E at a camera or marked laser control to disable it; live laser beams cause damage and raise the alarm.</p></div></li>
+            <li><span>03</span><div><strong>Complete mission objectives</strong><p>Follow each mission checklist to recover data, hack terminals, and shut down main security. Use E at cameras or marked laser controls; live laser beams cause damage and raise the alarm.</p></div></li>
             <li><span>04</span><div><strong>Extract with your team</strong><p>Keep your health up, watch the countdown, then use E at the exit.</p></div></li>
           </ol>
           <button class="primary-button menu-button" type="button" data-screen-target="level-select">Choose a level</button>
@@ -221,6 +217,7 @@
           </div>
           <nav class="panel-actions result-actions" aria-label="Results actions">
             <button class="primary-button menu-button" type="button" id="retry-level">Play again</button>
+            <button class="primary-button menu-button" type="button" id="next-level" hidden>Next mission</button>
             <button class="secondary-button menu-button" type="button" data-screen-target="main-menu">Main menu</button>
           </nav>
         </div>

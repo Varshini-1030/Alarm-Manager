@@ -807,6 +807,20 @@ input:focus-visible {
   outline-offset: 3px;
 }
 
+.level-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+  transform: none;
+}
+
+.level-card.is-locked {
+  border-style: dashed;
+}
+
+.level-card.is-complete {
+  border-color: rgb(72 228 154 / 45%);
+}
+
 .level-number {
   color: var(--accent-bright);
   font-family: "Space Grotesk", sans-serif;
@@ -817,6 +831,17 @@ input:focus-visible {
 .level-card strong {
   font-family: "Space Grotesk", sans-serif;
   font-size: 18px;
+}
+
+.level-difficulty {
+  color: #ffd166 !important;
+  font-size: 9px !important;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+}
+
+.level-card.is-complete .level-difficulty {
+  color: var(--success) !important;
 }
 
 .level-card > span:not(.level-number, .level-status) {
@@ -834,6 +859,18 @@ input:focus-visible {
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 1px;
+}
+
+.level-status [data-level-state] {
+  color: var(--accent-bright);
+}
+
+.level-card.is-complete .level-status [data-level-state] {
+  color: var(--success);
+}
+
+.level-card.is-locked .level-status [data-level-state] {
+  color: var(--muted);
 }
 
 .play-heading {
@@ -1212,6 +1249,19 @@ input:focus-visible {
   width: 18px;
   height: 18px;
   accent-color: var(--accent);
+}
+
+.setting-row input[type="range"] {
+  width: min(100%, 170px);
+  accent-color: var(--accent-bright);
+}
+
+.setting-volume-row output {
+  min-width: 38px;
+  color: var(--accent-bright);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: right;
 }
 
 .instruction-list {
