@@ -27,6 +27,7 @@
           </div>
           <nav class="menu-actions" aria-label="Main menu">
             <button class="primary-button menu-button" type="button" data-screen-target="level-select">Play <span aria-hidden="true">→</span></button>
+            <button class="secondary-button menu-button" type="button" id="continue-operation" hidden>Continue operation</button>
             <button class="secondary-button menu-button" type="button" data-screen-target="instructions-screen">How to play</button>
             <button class="secondary-button menu-button" type="button" data-screen-target="settings" data-return="main-menu">Settings</button>
             <button class="text-button" type="button" data-screen-target="alarm-manager-screen">Manage alarms</button>
@@ -40,6 +41,7 @@
         <header class="screen-header">
           <button class="text-button" type="button" data-screen-target="main-menu">← Main menu</button>
           <span class="menu-tag" id="campaign-progress">0 / 3 MISSIONS COMPLETE</span>
+          <span class="menu-tag" id="campaign-record">DATA SECURED 00 · BEST --:--</span>
         </header>
         <div class="screen-content">
           <p class="eyebrow">LEVEL SELECT</p>
@@ -116,9 +118,22 @@
           Security clear. Stay out of patrol detection zones.
         </p>
         <div class="canvas-frame">
-          <canvas id="game-canvas" width="960" height="480" aria-label="Game play area">
+          <canvas id="game-canvas" width="960" height="480" tabindex="0" aria-label="Game play area">
             Canvas is not available in this browser. Use a current browser to play.
           </canvas>
+        </div>
+        <div class="touch-controls" id="touch-controls" aria-label="Touch controls">
+          <div class="touch-dpad" aria-label="Movement">
+            <button type="button" data-control-key="w" aria-label="Move up">▲</button>
+            <button type="button" data-control-key="a" aria-label="Move left">◀</button>
+            <span aria-hidden="true"></span>
+            <button type="button" data-control-key="d" aria-label="Move right">▶</button>
+            <button type="button" data-control-key="s" aria-label="Move down">▼</button>
+          </div>
+          <div class="touch-actions">
+            <button type="button" data-control-action="interact" aria-label="Interact">E <span>INTERACT</span></button>
+            <button type="button" data-control-key="shift" aria-label="Hold stealth">◉ <span>STEALTH</span></button>
+          </div>
         </div>
         <div class="play-footer">
           <p class="game-hint" id="game-hint">E interact <span class="hint-divider">·</span> hold Shift to move stealthily</p>
@@ -134,7 +149,7 @@
         <div class="center-panel">
           <p class="eyebrow">TAKE A BREATHER</p>
           <h1 id="pause-title">Paused.</h1>
-          <p class="hero-description">Your morning challenge is waiting when you're ready.</p>
+          <p class="hero-description">Your operation is paused. Your current progress is saved on this device.</p>
           <nav class="panel-actions" aria-label="Pause menu">
             <button class="primary-button menu-button" type="button" data-screen-target="game-screen">Resume game</button>
             <button class="secondary-button menu-button" type="button" data-restart-level>Restart level</button>
@@ -214,10 +229,33 @@
             <div><span>LEVEL</span><strong id="result-level-number">01</strong></div>
             <div><span>POINTS</span><strong id="result-score">000</strong></div>
             <div><span>TIME</span><strong id="result-time">--:--</strong></div>
+            <div><span>ITEMS</span><strong id="result-items">0 / 0</strong></div>
           </div>
           <nav class="panel-actions result-actions" aria-label="Results actions">
             <button class="primary-button menu-button" type="button" id="retry-level">Play again</button>
             <button class="primary-button menu-button" type="button" id="next-level" hidden>Next mission</button>
+            <button class="secondary-button menu-button" type="button" data-screen-target="main-menu">Main menu</button>
+          </nav>
+        </div>
+      </section>
+
+      <section class="game-screen content-screen" id="victory-screen" data-game-screen aria-labelledby="victory-title" hidden>
+        <header class="screen-header">
+          <span class="menu-tag">FINAL VICTORY</span>
+          <span class="menu-tag">CAMPAIGN COMPLETE // 03 OF 03</span>
+        </header>
+        <div class="center-panel victory-panel">
+          <div class="result-badge" aria-hidden="true">✓</div>
+          <p class="eyebrow">FACILITY SECURED</p>
+          <h1 id="victory-title">Operation complete.</h1>
+          <p class="hero-description">All three missions are complete. The facility is secure, and your team is clear.</p>
+          <div class="result-stats victory-stats">
+            <div><span>MISSIONS</span><strong id="victory-missions">3 / 3</strong></div>
+            <div><span>DATA SECURED</span><strong id="victory-items">0</strong></div>
+            <div><span>CAMPAIGN TIME</span><strong id="victory-time">00:00</strong></div>
+          </div>
+          <nav class="panel-actions result-actions" aria-label="Campaign complete actions">
+            <button class="primary-button menu-button" type="button" id="replay-campaign">Replay campaign</button>
             <button class="secondary-button menu-button" type="button" data-screen-target="main-menu">Main menu</button>
           </nav>
         </div>

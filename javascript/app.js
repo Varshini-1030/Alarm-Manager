@@ -3,6 +3,7 @@
 const STORAGE_KEY = "alarm-manager.alarms";
 const SETTINGS_KEY = "alarm-manager.game-settings";
 const PROGRESS_KEY = "alarm-manager.campaign-progress";
+const RUN_KEY = "alarm-manager.current-run";
 const alarmList = document.querySelector("#alarm-list");
 const alarmCount = document.querySelector("#alarm-count");
 const emptyState = document.querySelector("#empty-state");
@@ -24,6 +25,8 @@ const musicVolumeOutput = document.querySelector("#music-volume-output");
 const sfxVolumeOutput = document.querySelector("#sfx-volume-output");
 const motionSetting = document.querySelector("#setting-motion");
 const exitDialog = document.querySelector("#exit-dialog");
+const continueButton = document.querySelector("#continue-operation");
+const touchControls = document.querySelector("#touch-controls");
 
 let alarms = loadAlarms();
 let ringingAlarmId = null;
@@ -42,9 +45,11 @@ let selectedLevel = 1;
 let gameSettings = loadGameSettings();
 let campaignProgress = loadCampaignProgress();
 let gameState = null;
+let savedRun = null;
 let pressedKeys = new Set();
 let previousFrameTime = 0;
 let gameFrameRequested = false;
+let lastRunSaveSecond = -1;
 const worldSize = { width: 960, height: 480 };
 
 musicSetting.checked = gameSettings.musicEnabled;
@@ -63,13 +68,30 @@ function showGameScreen(id) {
     return;
   }
 
+  if (activeScreen === "game-screen" && id !== "game-screen" &&
+      gameState && gameState.status === "running") {
+    saveCurrentRun();
+  }
   for (const screen of gameScreens) {
     screen.hidden = screen !== targetScreen;
   }
   activeScreen = id;
   if (id === "level-select") renderLevelSelect();
+  if (id === "main-menu") updateContinueButton();
   if (gameSettings.musicEnabled) startBackgroundMusic();
   if (id !== "game-screen") pressedKeys.clear();
+  targetScreen.classList.remove("screen-enter");
+  void targetScreen.offsetWidth;
+  targetScreen.classList.add("screen-enter");
+  const focusTarget = id === "game-screen"
+    ? canvas
+    : targetScreen.querySelector("h1, button:not([hidden])");
+  if (focusTarget) {
+    if (focusTarget.matches("h1") && !focusTarget.hasAttribute("tabindex")) {
+      focusTarget.setAttribute("tabindex", "-1");
+    }
+    focusTarget.focus({ preventScroll: true });
+  }
   if (id === "game-screen") {
     if (gameState && gameState.alarmTier === "critical") startSiren();
     previousFrameTime = 0;
@@ -103,8 +125,10 @@ function startLevel(level) {
     statusMessage.textContent = `Complete level ${level - 1} to unlock ${levelDefinitions[level].name}.`;
     return;
   }
+  clearSavedRun();
   selectedLevel = level;
   gameState = createLevelState(level);
+  lastRunSaveSecond = -1;
   updateLevelLabels();
   renderMissionObjectives();
   updateGameHud();
@@ -129,6 +153,7 @@ for (const button of document.querySelectorAll("[data-start-level]")) {
     startLevel(Number(button.dataset.startLevel));
   });
 }
+continueButton.addEventListener("click", continueSavedRun);
 document.querySelector("#next-level").addEventListener("click", () => {
   startLevel(selectedLevel + 1);
 });
@@ -144,6 +169,9 @@ document.querySelector("[data-restart-level]").addEventListener("click", () => {
 });
 document.querySelector("#retry-level").addEventListener("click", () => {
   startLevel(selectedLevel);
+});
+document.querySelector("#replay-campaign").addEventListener("click", () => {
+  startLevel(1);
 });
 musicSetting.addEventListener("change", () => {
   gameSettings.musicEnabled = musicSetting.checked;
@@ -324,7 +352,13 @@ const levelDefinitions = {
 };
 
 function loadCampaignProgress() {
-  const defaults = { highestUnlocked: 1, completedLevels: [] };
+  const defaults = {
+    highestUnlocked: 1,
+    completedLevels: [],
+    levelStats: {},
+    totalPlayTime: 0,
+    totalItemsCollected: 0
+  };
   try {
     const savedProgress = localStorage.getItem(PROGRESS_KEY);
     if (!savedProgress) return defaults;
@@ -338,12 +372,34 @@ function loadCampaignProgress() {
       ))]
       : [];
     const inferredUnlocked = Math.min(3, Math.max(1, ...completedLevels) + 1);
+    const levelStats = {};
+    for (let level = 1; level <= 3; level += 1) {
+      const savedStats = parsedProgress.levelStats && parsedProgress.levelStats[level];
+      if (!savedStats || typeof savedStats !== "object") continue;
+      levelStats[level] = {
+        attempts: Number.isInteger(savedStats.attempts) ? Math.max(0, savedStats.attempts) : 0,
+        completions: Number.isInteger(savedStats.completions) ? Math.max(0, savedStats.completions) : 0,
+        bestTime: Number.isFinite(savedStats.bestTime) && savedStats.bestTime >= 0
+          ? savedStats.bestTime : null,
+        bestScore: Number.isFinite(savedStats.bestScore) ? Math.max(0, savedStats.bestScore) : 0,
+        bestItems: Number.isInteger(savedStats.bestItems) ? Math.max(0, savedStats.bestItems) : 0,
+        lastTime: Number.isFinite(savedStats.lastTime) ? Math.max(0, savedStats.lastTime) : 0,
+        lastItems: Number.isInteger(savedStats.lastItems) ? Math.max(0, savedStats.lastItems) : 0,
+        lastCompletedAt: typeof savedStats.lastCompletedAt === "string"
+          ? savedStats.lastCompletedAt : null
+      };
+    }
     return {
       highestUnlocked: Math.max(inferredUnlocked,
         Number.isInteger(parsedProgress.highestUnlocked)
           ? Math.max(1, Math.min(3, parsedProgress.highestUnlocked))
           : 1),
-      completedLevels
+      completedLevels,
+      levelStats,
+      totalPlayTime: Number.isFinite(parsedProgress.totalPlayTime)
+        ? Math.max(0, parsedProgress.totalPlayTime) : 0,
+      totalItemsCollected: Number.isInteger(parsedProgress.totalItemsCollected)
+        ? Math.max(0, parsedProgress.totalItemsCollected) : 0
     };
   } catch (error) {
     console.error("Could not read campaign progress.", error);
@@ -370,6 +426,43 @@ function completeCampaignLevel(level) {
     campaignProgress.completedLevels.push(level);
   }
   campaignProgress.highestUnlocked = Math.min(3, Math.max(campaignProgress.highestUnlocked, level + 1));
+}
+
+function getCollectedItemCount() {
+  if (!gameState) return 0;
+  return gameState.cores.filter((core) => core.collected).length +
+    Number(Boolean(gameState.accessCard && gameState.accessCard.collected));
+}
+
+function recordMissionResult(won) {
+  const level = selectedLevel;
+  const stats = campaignProgress.levelStats[level] || {
+    attempts: 0,
+    completions: 0,
+    bestTime: null,
+    bestScore: 0,
+    bestItems: 0,
+    lastTime: 0,
+    lastItems: 0,
+    lastCompletedAt: null
+  };
+  const items = getCollectedItemCount();
+  stats.attempts += 1;
+  stats.lastTime = gameState.elapsed;
+  stats.lastItems = items;
+  stats.bestItems = Math.max(stats.bestItems, items);
+  campaignProgress.totalPlayTime += gameState.elapsed;
+  campaignProgress.totalItemsCollected += items;
+
+  if (won) {
+    stats.completions += 1;
+    stats.bestTime = stats.bestTime === null
+      ? gameState.elapsed : Math.min(stats.bestTime, gameState.elapsed);
+    stats.bestScore = Math.max(stats.bestScore, gameState.score);
+    stats.lastCompletedAt = new Date().toISOString();
+    completeCampaignLevel(level);
+  }
+  campaignProgress.levelStats[level] = stats;
   saveCampaignProgress();
   renderLevelSelect();
 }
@@ -379,6 +472,14 @@ function renderLevelSelect() {
   if (!progressLabel) return;
   progressLabel.textContent =
     `${campaignProgress.completedLevels.length} / 3 MISSIONS COMPLETE`;
+  const bestTime = Object.values(campaignProgress.levelStats)
+    .map((stats) => stats.bestTime)
+    .filter((time) => time !== null)
+    .reduce((best, time) => Math.min(best, time), Infinity);
+  document.querySelector("#campaign-record").textContent =
+    `DATA SECURED ${String(campaignProgress.totalItemsCollected).padStart(2, "0")} · BEST ${
+      Number.isFinite(bestTime) ? formatGameTime(bestTime) : "--:--"
+    }`;
   for (const card of document.querySelectorAll("[data-start-level]")) {
     const level = Number(card.dataset.startLevel);
     const definition = levelDefinitions[level];
@@ -468,6 +569,7 @@ function createLevelState(level) {
     score: 0,
     status: "running",
     extracted: false,
+    particles: [],
     requiresCard: definition.requiresCard,
     requiresLaserShutdown: definition.requiresLaserShutdown,
     requiresSecurityShutdown: definition.requiresSecurityShutdown,
@@ -511,6 +613,7 @@ function createLevelState(level) {
       suspicion: 0,
       lastKnown: null,
       searchTime: 0,
+      animationTime: 0,
       progress: 0,
       direction: 1,
       facingAngle: Math.atan2(guard.to.y - guard.from.y, guard.to.x - guard.from.x),
@@ -549,6 +652,200 @@ function formatGameTime(seconds) {
   const minutes = Math.floor(totalSeconds / 60);
   return `${String(minutes).padStart(2, "0")}:${String(totalSeconds % 60).padStart(2, "0")}`;
 }
+
+function updateContinueButton() {
+  continueButton.hidden = !savedRun;
+  if (savedRun) {
+    const collected = savedRun.cores.filter(Boolean).length;
+    continueButton.textContent =
+      `Continue level ${String(savedRun.level).padStart(2, "0")} · ${collected} data secured`;
+  }
+}
+
+function isValidSavedRun(run) {
+  const definition = levelDefinitions[run.level];
+  const finite = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
+  const booleansMatch = (values, expectedLength) =>
+    Array.isArray(values) && values.length === expectedLength &&
+    values.every((value) => typeof value === "boolean");
+  const validPoint = (point) =>
+    point && finite(point.x, 0, worldSize.width) && finite(point.y, 0, worldSize.height);
+
+  if (!definition || !isLevelUnlocked(run.level) || run.version !== 1 ||
+      run.status !== "running" || !finite(run.elapsed, 0, definition.duration) ||
+      !finite(run.remainingTime, 0, definition.duration) ||
+      !finite(run.alarmPercent, 0, 99.99) || !finite(run.score, 0, 100000) ||
+      !run.player || !validPoint(run.player) || !finite(run.player.health, 1, 100) ||
+      !booleansMatch(run.cores, definition.cores.length) ||
+      !booleansMatch(run.terminals, definition.terminals.length) ||
+      !booleansMatch(run.doorsOpen, definition.doors.length) ||
+      !booleansMatch(run.camerasDisabled, definition.cameras.length) ||
+      !booleansMatch(run.lasersDisabled, definition.lasers.length) ||
+      typeof run.accessCardCollected !== "boolean" ||
+      (definition.securityShutdown && typeof run.securityShutdownActive !== "boolean") ||
+      !Array.isArray(run.guards) || run.guards.length !== definition.guards.length) {
+    return false;
+  }
+
+  return run.guards.every((guard) => guard &&
+    validPoint(guard) &&
+    finite(guard.progress, 0, 1) &&
+    (guard.direction === 1 || guard.direction === -1) &&
+    ["patrol", "chase", "search", "return"].includes(guard.mode) &&
+    finite(guard.suspicion, 0, 1) &&
+    finite(guard.searchTime, 0, 10) &&
+    finite(guard.facingAngle, -Math.PI * 2, Math.PI * 2) &&
+    (guard.lastKnown === null || validPoint(guard.lastKnown)) &&
+    (guard.returnTarget === null ||
+      (validPoint(guard.returnTarget) && finite(guard.returnTarget.progress, 0, 1))));
+}
+
+function loadSavedRun() {
+  try {
+    const serializedRun = localStorage.getItem(RUN_KEY);
+    if (!serializedRun) return null;
+    const run = JSON.parse(serializedRun);
+    if (!run || typeof run !== "object" || !isValidSavedRun(run)) {
+      throw new Error("Saved operation is invalid or no longer available.");
+    }
+    return run;
+  } catch (error) {
+    console.error("Could not load the saved operation.", error);
+    statusMessage.textContent = "The saved operation could not be restored. Start a new mission.";
+    try {
+      localStorage.removeItem(RUN_KEY);
+    } catch (clearError) {
+      console.error("Could not clear the invalid saved operation.", clearError);
+    }
+    return null;
+  }
+}
+
+function serializeCurrentRun() {
+  return {
+    version: 1,
+    status: "running",
+    level: selectedLevel,
+    elapsed: gameState.elapsed,
+    remainingTime: gameState.remainingTime,
+    alarmPercent: gameState.alarmPercent,
+    score: gameState.score,
+    player: {
+      x: gameState.player.x,
+      y: gameState.player.y,
+      health: gameState.player.health,
+      facingX: gameState.player.facingX,
+      facingY: gameState.player.facingY,
+      isStealth: gameState.player.isStealth
+    },
+    cores: gameState.cores.map((core) => core.collected),
+    accessCardCollected: Boolean(gameState.accessCard && gameState.accessCard.collected),
+    terminals: gameState.terminals.map((terminal) => terminal.active),
+    securityShutdownActive: Boolean(gameState.securityShutdown && gameState.securityShutdown.active),
+    doorsOpen: gameState.doors.map((door) => door.open),
+    guards: gameState.guards.map((guard) => ({
+      x: guard.x,
+      y: guard.y,
+      progress: guard.progress,
+      direction: guard.direction,
+      mode: guard.mode,
+      suspicion: guard.suspicion,
+      lastKnown: guard.lastKnown,
+      searchTime: guard.searchTime,
+      facingAngle: guard.facingAngle,
+      returnTarget: guard.returnTarget || null
+    })),
+    camerasDisabled: gameState.cameras.map((camera) => camera.disabled),
+    lasersDisabled: gameState.lasers.map((laser) => laser.disabled)
+  };
+}
+
+function saveCurrentRun() {
+  if (!gameState || gameState.status !== "running") return;
+  const snapshot = serializeCurrentRun();
+  try {
+    localStorage.setItem(RUN_KEY, JSON.stringify(snapshot));
+    savedRun = snapshot;
+    lastRunSaveSecond = Math.floor(gameState.elapsed);
+    updateContinueButton();
+  } catch (error) {
+    console.error("Could not save the current operation.", error);
+    statusMessage.textContent = "Current mission progress could not be saved on this device.";
+  }
+}
+
+function clearSavedRun() {
+  savedRun = null;
+  lastRunSaveSecond = -1;
+  updateContinueButton();
+  try {
+    localStorage.removeItem(RUN_KEY);
+  } catch (error) {
+    console.error("Could not clear the saved operation.", error);
+    statusMessage.textContent = "The previous operation save could not be cleared.";
+  }
+}
+
+function restoreSavedRun(run) {
+  selectedLevel = run.level;
+  gameState = createLevelState(selectedLevel);
+  gameState.elapsed = run.elapsed;
+  gameState.remainingTime = run.remainingTime;
+  gameState.alarmPercent = run.alarmPercent;
+  gameState.alarmTier = getAlarmTier(run.alarmPercent);
+  gameState.lastDisplayedAlarm = Math.round(run.alarmPercent);
+  gameState.score = run.score;
+  gameState.player.x = run.player.x;
+  gameState.player.y = run.player.y;
+  gameState.player.health = run.player.health;
+  gameState.player.facingX = run.player.facingX || 1;
+  gameState.player.facingY = run.player.facingY || 0;
+  gameState.player.isStealth = run.player.isStealth === true;
+  gameState.cores.forEach((core, index) => {
+    core.collected = run.cores[index];
+  });
+  if (gameState.accessCard) gameState.accessCard.collected = run.accessCardCollected;
+  gameState.terminals.forEach((terminal, index) => {
+    terminal.active = run.terminals[index];
+  });
+  if (gameState.securityShutdown) {
+    gameState.securityShutdown.active = run.securityShutdownActive;
+  }
+  gameState.doors.forEach((door, index) => {
+    door.open = run.doorsOpen[index];
+  });
+  gameState.guards.forEach((guard, index) => {
+    const savedGuard = run.guards[index];
+    Object.assign(guard, savedGuard);
+    if (guard.mode === "return" && !guard.returnTarget) {
+      guard.returnTarget = projectGuardOntoRoute(guard);
+    }
+  });
+  gameState.cameras.forEach((camera, index) => {
+    camera.disabled = run.camerasDisabled[index];
+  });
+  gameState.lasers.forEach((laser, index) => {
+    laser.disabled = run.lasersDisabled[index];
+  });
+  updateLevelLabels();
+  renderMissionObjectives();
+  updateGameHud();
+  document.querySelector("#game-hint").textContent = interactionHint();
+  lastRunSaveSecond = Math.floor(gameState.elapsed);
+}
+
+function continueSavedRun() {
+  if (!savedRun || !isValidSavedRun(savedRun)) {
+    clearSavedRun();
+    statusMessage.textContent = "No resumable operation is available. Choose a mission to start.";
+    return;
+  }
+  restoreSavedRun(savedRun);
+  showGameScreen("game-screen");
+}
+
+savedRun = loadSavedRun();
+updateContinueButton();
 
 function updateGameHud() {
   if (!gameState) return;
@@ -918,7 +1215,9 @@ function interactWithWorld() {
   if (gameState.requiresCard && !gameState.accessCard.collected && distanceToCard < player.radius + 24) {
     gameState.accessCard.collected = true;
     gameState.score += 50;
+    spawnParticles(gameState.accessCard.x, gameState.accessCard.y, "#71efff", 12);
     updateGameHud();
+    saveCurrentRun();
     playGameTone(920, 0.14);
     document.querySelector("#game-hint").textContent =
       "Access card acquired. Security gates are now available.";
@@ -931,7 +1230,9 @@ function interactWithWorld() {
   if (nearbyCore) {
     nearbyCore.collected = true;
     gameState.score += 100;
+    spawnParticles(nearbyCore.x, nearbyCore.y, "#48e49a", 16);
     updateGameHud();
+    saveCurrentRun();
     playGameTone(760, 0.12);
     document.querySelector("#game-hint").textContent =
       "Encrypted data secured. Keep clear of the patrols.";
@@ -943,7 +1244,9 @@ function interactWithWorld() {
   );
   if (nearbyLaserControl) {
     nearbyLaserControl.disabled = true;
+    spawnParticles(nearbyLaserControl.control.x, nearbyLaserControl.control.y, "#48e49a", 10);
     updateGameHud();
+    saveCurrentRun();
     playGameTone(640, 0.14);
     document.querySelector("#game-hint").textContent =
       `${nearbyLaserControl.label} disabled. The beam is safe to cross.`;
@@ -956,7 +1259,9 @@ function interactWithWorld() {
   if (nearbyCamera) {
     nearbyCamera.disabled = true;
     nearbyCamera.detected = false;
+    spawnParticles(nearbyCamera.x, nearbyCamera.y, "#48e49a", 10);
     updateGameHud();
+    saveCurrentRun();
     playGameTone(480, 0.14);
     document.querySelector("#game-hint").textContent =
       `${nearbyCamera.label} disabled. Its detection cone is offline.`;
@@ -980,7 +1285,9 @@ function interactWithWorld() {
     }
     nearbyTerminal.active = true;
     gameState.score += 200;
+    spawnParticles(nearbyTerminal.x, nearbyTerminal.y, "#71efff", 14);
     updateGameHud();
+    saveCurrentRun();
     playGameTone(850, 0.12, 0.75);
     window.setTimeout(() => playGameTone(1120, 0.16, 0.75), 130);
     document.querySelector("#game-hint").textContent =
@@ -1012,7 +1319,9 @@ function interactWithWorld() {
     gameState.laserContact = false;
     gameState.laserWarning = false;
     gameState.score += 350;
+    spawnParticles(gameState.securityShutdown.x, gameState.securityShutdown.y, "#48e49a", 24);
     updateGameHud();
+    saveCurrentRun();
     playGameTone(180, 0.3, 0.8);
     window.setTimeout(() => playGameTone(110, 0.4, 0.8), 180);
     document.querySelector("#game-hint").textContent =
@@ -1028,6 +1337,7 @@ function interactWithWorld() {
       if (!increaseAlarm(8)) return;
       document.querySelector("#game-hint").textContent =
         "ACCESS DENIED. Gate tampering raised the alarm. Find an access card.";
+      saveCurrentRun();
       playGameTone(230, 0.15);
       return;
     }
@@ -1038,6 +1348,7 @@ function interactWithWorld() {
     nearbyDoor.open = !nearbyDoor.open;
     document.querySelector("#game-hint").textContent =
       `${nearbyDoor.label} ${nearbyDoor.open ? "OPEN" : "CLOSED"}.`;
+    saveCurrentRun();
     playGameTone(nearbyDoor.open ? 620 : 260, 0.1);
     return;
   }
@@ -1417,8 +1728,40 @@ function distanceToSegment(x, y, start, end) {
   return Math.hypot(x - (start.x + projection * segmentX), y - (start.y + projection * segmentY));
 }
 
+function spawnParticles(x, y, color, count) {
+  if (!gameState || gameSettings.reducedMotion) return;
+  for (let index = 0; index < count; index += 1) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 24 + Math.random() * 86;
+    const lifetime = 0.35 + Math.random() * 0.45;
+    gameState.particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: lifetime,
+      maxLife: lifetime,
+      size: 1.5 + Math.random() * 2.5,
+      color
+    });
+  }
+}
+
+function updateParticles(deltaTime) {
+  if (!gameState || gameSettings.reducedMotion) return;
+  for (const particle of gameState.particles) {
+    particle.x += particle.vx * deltaTime;
+    particle.y += particle.vy * deltaTime;
+    particle.vx *= 1 - deltaTime * 2;
+    particle.vy *= 1 - deltaTime * 2;
+    particle.life -= deltaTime;
+  }
+  gameState.particles = gameState.particles.filter((particle) => particle.life > 0);
+}
+
 function updateGame(deltaTime) {
   if (!gameState || gameState.status !== "running") return;
+  updateParticles(deltaTime);
   gameState.elapsed += deltaTime;
   gameState.remainingTime = Math.max(0, gameState.remainingTime - deltaTime);
   if (gameState.remainingTime === 0) {
@@ -1455,6 +1798,7 @@ function updateGame(deltaTime) {
 
   for (const guard of gameState.guards) {
     updatePatrolGuard(guard, player, deltaTime);
+    guard.animationTime += deltaTime * (guard.mode === "chase" ? 14 : guard.mode === "patrol" ? 8 : 4);
     const distanceToPlayer = Math.hypot(player.x - guard.x, player.y - guard.y);
     if (distanceToPlayer < player.radius + guard.radius && player.invulnerability === 0) {
       player.health = Math.max(0, player.health - 25);
@@ -1500,6 +1844,7 @@ function updateGame(deltaTime) {
 
   if (Math.floor(gameState.elapsed) !== Math.floor(gameState.elapsed - deltaTime)) {
     updateGameHud();
+    if (Math.floor(gameState.elapsed) !== lastRunSaveSecond) saveCurrentRun();
   }
 }
 
@@ -1509,8 +1854,10 @@ function finishGame(won, failureReason = "detected") {
   if (won) {
     gameState.extracted = true;
     gameState.score += Math.max(0, 500 - Math.floor(gameState.elapsed * 5));
-    completeCampaignLevel(selectedLevel);
+    spawnParticles(gameState.player.x, gameState.player.y, "#48e49a", 30);
   }
+  recordMissionResult(won);
+  clearSavedRun();
   stopSiren();
   playMissionJingle(won);
 
@@ -1538,6 +1885,18 @@ function finishGame(won, failureReason = "detected") {
   updateGameHud();
   document.querySelector("#result-score").textContent = String(gameState.score).padStart(3, "0");
   document.querySelector("#result-time").textContent = formatGameTime(gameState.elapsed);
+  document.querySelector("#result-items").textContent =
+    `${getCollectedItemCount()} / ${gameState.cores.length + Number(gameState.requiresCard)}`;
+  if (won && selectedLevel === 3) {
+    document.querySelector("#victory-missions").textContent =
+      `${campaignProgress.completedLevels.length} / 3`;
+    document.querySelector("#victory-items").textContent =
+      String(campaignProgress.totalItemsCollected).padStart(2, "0");
+    document.querySelector("#victory-time").textContent =
+      formatGameTime(campaignProgress.totalPlayTime);
+    showGameScreen("victory-screen");
+    return;
+  }
   showGameScreen("results-screen");
 }
 
