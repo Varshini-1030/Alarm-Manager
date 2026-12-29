@@ -973,6 +973,22 @@ input:focus-visible {
   width: 7px;
   height: 7px;
   border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 10px rgb(72 228 154 / 70%);
+}
+
+.security-status[data-tier="suspicious"] .security-dot {
+  background: #ffd166;
+  box-shadow: 0 0 10px rgb(255 209 102 / 70%);
+}
+
+.security-status[data-tier="dangerous"] .security-dot {
+  background: #ff9a57;
+  box-shadow: 0 0 10px rgb(255 154 87 / 70%);
+}
+
+.security-status[data-tier="critical"] .security-dot,
+.security-status[data-tier="mission-failed"] .security-dot {
   background: var(--danger);
   box-shadow: 0 0 10px rgb(255 82 105 / 70%);
 }

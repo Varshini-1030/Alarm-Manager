@@ -22,6 +22,10 @@ const exitDialog = document.querySelector("#exit-dialog");
 let alarms = loadAlarms();
 let ringingAlarmId = null;
 let audioContext = null;
+let sirenOscillator = null;
+let sirenGain = null;
+let sirenInterval = null;
+let sirenHighTone = false;
 let activeScreen = "main-menu";
 let settingsReturnScreen = "main-menu";
 let selectedLevel = 1;
@@ -49,12 +53,15 @@ function showGameScreen(id) {
   activeScreen = id;
   if (id !== "game-screen") pressedKeys.clear();
   if (id === "game-screen") {
+    if (gameState && gameState.alarmTier === "critical") startSiren();
     previousFrameTime = 0;
     window.requestAnimationFrame(resizeCanvas);
     if (!gameFrameRequested) {
       gameFrameRequested = true;
       window.requestAnimationFrame(gameLoop);
     }
+  } else {
+    stopSiren();
   }
 }
 
@@ -112,6 +119,11 @@ document.querySelector("#retry-level").addEventListener("click", () => {
 soundSetting.addEventListener("change", () => {
   gameSettings.sound = soundSetting.checked;
   saveGameSettings();
+  if (!gameSettings.sound) {
+    stopSiren();
+  } else if (activeScreen === "game-screen" && gameState && gameState.alarmTier === "critical") {
+    startSiren();
+  }
 });
 motionSetting.addEventListener("change", () => {
   gameSettings.reducedMotion = motionSetting.checked;
@@ -225,8 +237,13 @@ function createLevelState(level) {
   return {
     level,
     elapsed: 0,
+    remainingTime: definition.duration,
+    alarmPercent: 0,
+    alarmTier: "safe",
+    lastDisplayedAlarm: 0,
     score: 0,
     status: "running",
+    extracted: false,
     player: {
       x: 66,
       y: 240,
@@ -247,6 +264,8 @@ function createLevelState(level) {
     },
     exit: { x: 900, y: 240, radius: 25 },
     cores: definition.cores.map(([x, y]) => ({ x, y, collected: false })),
+    accessCard: { ...definition.accessCard, collected: false },
+    terminal: { ...definition.terminal, active: false },
     walls: definition.walls,
     doors: definition.doors.map((door) => ({ ...door })),
     guards: definition.guards.map((guard) => ({
@@ -275,7 +294,13 @@ function updateGameHud() {
   const modeDisplay = document.querySelector("#game-mode");
   document.querySelector("#game-data").textContent = `${collected} / ${gameState.cores.length}`;
   document.querySelector("#game-score").textContent = String(gameState.score).padStart(3, "0");
-  document.querySelector("#game-timer").textContent = formatGameTime(gameState.elapsed);
+  const timer = document.querySelector("#game-timer");
+  timer.textContent = formatGameTime(gameState.remainingTime);
+  timer.classList.toggle("is-danger", gameState.remainingTime <= 20);
+  document.querySelector("#game-card").textContent = gameState.accessCard.collected ? "1 / 1" : "0 / 1";
+  document.querySelector("#game-terminal").textContent = gameState.terminal.active
+    ? "UPLOADED"
+    : gameState.accessCard.collected && collected === gameState.cores.length ? "READY" : "LOCKED";
   healthDisplay.textContent = `${player.health}%`;
   healthDisplay.classList.toggle("is-warning", player.health <= 50 && player.health > 25);
   healthDisplay.classList.toggle("is-danger", player.health <= 25);
@@ -284,6 +309,113 @@ function updateGameHud() {
   );
   modeDisplay.textContent = player.isStealth ? "STEALTH" : "ACTIVE";
   modeDisplay.classList.toggle("is-stealth", player.isStealth);
+  updateMissionObjectives();
+  updateAlarmHud();
+}
+
+function updateMissionObjectives() {
+  if (!gameState) return;
+  const allDataCollected = gameState.cores.every((core) => core.collected);
+  const objectives = [
+    { id: "objective-card", complete: gameState.accessCard.collected },
+    { id: "objective-data", complete: allDataCollected },
+    { id: "objective-terminal", complete: gameState.terminal.active },
+    { id: "objective-extraction", complete: gameState.extracted }
+  ];
+  for (const objective of objectives) {
+    const row = document.querySelector(`#${objective.id}`);
+    row.classList.toggle("is-complete", objective.complete);
+    row.classList.toggle("is-ready", !objective.complete && objective.id === "objective-terminal" &&
+      gameState.accessCard.collected && allDataCollected);
+  }
+  document.querySelector("#objective-card-status").textContent =
+    gameState.accessCard.collected ? "ACQUIRED" : "SEARCH";
+  document.querySelector("#objective-data-status").textContent =
+    `${gameState.cores.filter((core) => core.collected).length} / ${gameState.cores.length}`;
+  document.querySelector("#objective-terminal-status").textContent =
+    gameState.terminal.active ? "UPLOADED"
+      : gameState.accessCard.collected && allDataCollected ? "READY" : "LOCKED";
+  document.querySelector("#objective-extraction-status").textContent =
+    gameState.extracted ? "COMPLETE" : gameState.terminal.active ? "READY" : "LOCKED";
+  document.querySelector("#objective-summary").textContent =
+    `${objectives.filter((objective) => objective.complete).length} / ${objectives.length} complete`;
+}
+
+function getAlarmTier(percent) {
+  if (percent >= 100) return "mission-failed";
+  if (percent >= 76) return "critical";
+  if (percent >= 51) return "dangerous";
+  if (percent >= 26) return "suspicious";
+  return "safe";
+}
+
+function updateAlarmHud() {
+  if (!gameState) return;
+  const percent = Math.max(0, Math.min(100, Math.round(gameState.alarmPercent)));
+  const tier = gameState.alarmTier;
+  const tierLabels = {
+    safe: "SAFE",
+    suspicious: "SUSPICIOUS",
+    dangerous: "DANGEROUS",
+    critical: "CRITICAL",
+    "mission-failed": "MISSION FAILED"
+  };
+  const warnings = {
+    safe: "Security clear. Stay out of patrol detection zones.",
+    suspicious: "Suspicious activity detected. Break line of sight to let the alarm fall; Shift reduces detection range.",
+    dangerous: "Dangerous security response. Find cover and let the alarm fall.",
+    critical: "Critical security response. Break line of sight immediately.",
+    "mission-failed": "Mission failed. Security lockdown has been triggered."
+  };
+  document.querySelector("#alarm-state-badge").dataset.tier = tier;
+  document.querySelector("#alarm-state-label").textContent = tierLabels[tier];
+  document.querySelector("#alarm-percent").textContent = `${percent}%`;
+  const hudPercent = document.querySelector("#alarm-percent-hud");
+  hudPercent.textContent = `${percent}%`;
+  for (const alarmTier of ["suspicious", "dangerous", "critical", "mission-failed"]) {
+    hudPercent.classList.toggle(`alarm-${alarmTier}`, tier === alarmTier);
+  }
+  const meter = document.querySelector("#alarm-meter");
+  meter.dataset.tier = tier;
+  meter.setAttribute("aria-valuenow", String(percent));
+  meter.setAttribute("aria-valuetext", `${tierLabels[tier]}, ${percent} percent`);
+  document.querySelector("#alarm-meter-fill").style.width = `${percent}%`;
+  const warning = document.querySelector("#alarm-warning");
+  warning.dataset.tier = tier;
+  warning.textContent = warnings[tier];
+}
+
+function syncAlarmState() {
+  if (!gameState) return false;
+  const percent = Math.max(0, Math.min(100, gameState.alarmPercent));
+  gameState.alarmPercent = percent;
+  const displayedPercent = Math.round(percent);
+  const previousTier = gameState.alarmTier;
+  const nextTier = getAlarmTier(percent);
+  const changed = nextTier !== previousTier;
+  gameState.alarmTier = nextTier;
+
+  if (changed || displayedPercent !== gameState.lastDisplayedAlarm) {
+    gameState.lastDisplayedAlarm = displayedPercent;
+    updateAlarmHud();
+  }
+  if (changed) {
+    if (nextTier === "critical") startSiren();
+    else if (previousTier === "critical") stopSiren();
+    if (nextTier === "suspicious") playGameTone(540, 0.1);
+    if (nextTier === "dangerous") playGameTone(410, 0.14);
+  }
+  if (nextTier === "mission-failed") {
+    finishGame(false, "alarm");
+    return false;
+  }
+  return true;
+}
+
+function increaseAlarm(amount) {
+  if (!gameState || gameState.status !== "running") return false;
+  gameState.alarmPercent += amount;
+  return syncAlarmState();
 }
 
 function movePlayer(deltaX, deltaY) {
@@ -346,35 +478,60 @@ function approach(current, target, maximumChange) {
 
 function interactionHint() {
   const player = gameState.player;
+  const cardDistance = Math.hypot(player.x - gameState.accessCard.x, player.y - gameState.accessCard.y);
+  if (!gameState.accessCard.collected && cardDistance < player.radius + 24) {
+    return "E ACQUIRE ACCESS CARD";
+  }
+
   const nearbyCore = gameState.cores.find((core) =>
     !core.collected && Math.hypot(player.x - core.x, player.y - core.y) < player.radius + 22
   );
-  if (nearbyCore) return "E RECOVER DATA CORE";
+  if (nearbyCore) return "E RECOVER ENCRYPTED DATA";
+
+  const terminalDistance = Math.hypot(player.x - gameState.terminal.x, player.y - gameState.terminal.y);
+  if (terminalDistance < player.radius + 38) {
+    return gameState.terminal.active
+      ? "DATA UPLOADED · REACH EXTRACTION"
+      : gameState.accessCard.collected && gameState.cores.every((core) => core.collected)
+        ? "E UPLOAD AT COMPUTER TERMINAL"
+        : "TERMINAL LOCKED · CARD AND ALL DATA REQUIRED";
+  }
 
   const nearbyDoor = gameState.doors.find((door) => distanceToRectangle(player.x, player.y, door) < 52);
   if (nearbyDoor) {
     return nearbyDoor.open
       ? `E CLOSE ${nearbyDoor.label}`
-      : `E OPEN ${nearbyDoor.label}`;
+      : gameState.accessCard.collected
+        ? `E OPEN ${nearbyDoor.label}`
+        : "ACCESS CARD REQUIRED FOR GATE";
   }
 
   const distanceToExit = Math.hypot(player.x - gameState.exit.x, player.y - gameState.exit.y);
   if (distanceToExit < gameState.exit.radius + 38) {
-    const coresRemaining = gameState.cores.filter((core) => !core.collected).length;
-    return coresRemaining
-      ? `E CHECK EXTRACTION · ${coresRemaining} DATA CORE(S) REMAIN`
-      : "E ACTIVATE EXTRACTION";
+    return gameState.terminal.active
+      ? "E ACTIVATE EXTRACTION"
+      : "EXTRACTION LOCKED · UPLOAD DATA AT THE TERMINAL";
   }
 
-  const collected = gameState.cores.filter((core) => core.collected).length;
-  return collected === gameState.cores.length
-    ? "ALL DATA SECURED · REACH EXTRACTION AND PRESS E"
+  return gameState.terminal.active
+    ? "DATA UPLOADED · REACH EXTRACTION AND PRESS E"
     : "E INTERACT · HOLD SHIFT TO MOVE STEALTHILY";
 }
 
 function interactWithWorld() {
   if (activeScreen !== "game-screen" || !gameState || gameState.status !== "running") return;
   const player = gameState.player;
+  const distanceToCard = Math.hypot(player.x - gameState.accessCard.x, player.y - gameState.accessCard.y);
+  if (!gameState.accessCard.collected && distanceToCard < player.radius + 24) {
+    gameState.accessCard.collected = true;
+    gameState.score += 50;
+    updateGameHud();
+    playGameTone(920, 0.14);
+    document.querySelector("#game-hint").textContent =
+      "Access card acquired. Security gates are now available.";
+    return;
+  }
+
   const nearbyCore = gameState.cores.find((core) =>
     !core.collected && Math.hypot(player.x - core.x, player.y - core.y) < player.radius + 22
   );
@@ -384,7 +541,29 @@ function interactWithWorld() {
     updateGameHud();
     playGameTone(760, 0.12);
     document.querySelector("#game-hint").textContent =
-      "Data core secured. Keep clear of the patrols.";
+      "Encrypted data secured. Keep clear of the patrols.";
+    return;
+  }
+
+  const distanceToTerminal = Math.hypot(player.x - gameState.terminal.x, player.y - gameState.terminal.y);
+  if (distanceToTerminal < player.radius + 38) {
+    const ready = gameState.accessCard.collected && gameState.cores.every((core) => core.collected);
+    if (!ready) {
+      document.querySelector("#game-hint").textContent =
+        "Upload locked. Secure the access card and every encrypted data core first.";
+      return;
+    }
+    if (gameState.terminal.active) {
+      document.querySelector("#game-hint").textContent = "Data already uploaded. Proceed to extraction.";
+      return;
+    }
+    gameState.terminal.active = true;
+    gameState.score += 250;
+    updateGameHud();
+    playGameTone(850, 0.12);
+    window.setTimeout(() => playGameTone(1120, 0.16), 130);
+    document.querySelector("#game-hint").textContent =
+      "Upload complete. Reach the extraction zone and press E.";
     return;
   }
 
@@ -392,6 +571,13 @@ function interactWithWorld() {
     distanceToRectangle(player.x, player.y, door) < 52
   );
   if (nearbyDoor) {
+    if (!gameState.accessCard.collected) {
+      if (!increaseAlarm(8)) return;
+      document.querySelector("#game-hint").textContent =
+        "ACCESS DENIED. Gate tampering raised the alarm. Find an access card.";
+      playGameTone(230, 0.15);
+      return;
+    }
     if (nearbyDoor.open && circleOverlapsRectangle(player.x, player.y, player.radius, nearbyDoor)) {
       document.querySelector("#game-hint").textContent = "Move clear of the doorway before closing it.";
       return;
@@ -405,17 +591,17 @@ function interactWithWorld() {
 
   const distanceToExit = Math.hypot(player.x - gameState.exit.x, player.y - gameState.exit.y);
   if (distanceToExit < gameState.exit.radius + 38) {
-    const coresRemaining = gameState.cores.filter((core) => !core.collected).length;
-    if (coresRemaining) {
+    if (!gameState.terminal.active) {
       document.querySelector("#game-hint").textContent =
-        `Extraction locked. Recover ${coresRemaining} more data core(s).`;
+        "Extraction locked. Acquire the card, secure all data, and upload it at the terminal.";
       return;
     }
     finishGame(true);
     return;
   }
 
-  document.querySelector("#game-hint").textContent = "Nothing in reach. Move closer to a core, door, or exit.";
+  document.querySelector("#game-hint").textContent =
+    "Nothing in reach. Find the access card, encrypted data, or computer terminal.";
 }
 
 function playGameTone(frequency, duration) {
@@ -441,9 +627,83 @@ function playGameTone(frequency, duration) {
   }
 }
 
+function startSiren() {
+  if (!gameSettings.sound || sirenOscillator) return;
+  try {
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor) return;
+    audioContext = audioContext || new AudioContextConstructor();
+    if (audioContext.state === "suspended") {
+      audioContext.resume().catch((error) => console.error("Could not resume game audio.", error));
+    }
+    sirenOscillator = audioContext.createOscillator();
+    sirenGain = audioContext.createGain();
+    sirenOscillator.type = "sine";
+    sirenOscillator.frequency.value = 520;
+    sirenGain.gain.value = 0.018;
+    sirenOscillator.connect(sirenGain);
+    sirenGain.connect(audioContext.destination);
+    sirenOscillator.start();
+    sirenInterval = window.setInterval(() => {
+      if (!sirenOscillator || !audioContext) return;
+      sirenHighTone = !sirenHighTone;
+      sirenOscillator.frequency.setTargetAtTime(
+        sirenHighTone ? 760 : 520,
+        audioContext.currentTime,
+        0.12
+      );
+    }, 420);
+  } catch (error) {
+    console.error("Could not start the security siren.", error);
+    stopSiren();
+  }
+}
+
+function stopSiren() {
+  if (sirenInterval !== null) {
+    window.clearInterval(sirenInterval);
+    sirenInterval = null;
+  }
+  if (sirenOscillator) {
+    try {
+      sirenOscillator.stop();
+      sirenOscillator.disconnect();
+      if (sirenGain) sirenGain.disconnect();
+    } catch (error) {
+      console.error("Could not stop the security siren cleanly.", error);
+    }
+  }
+  sirenOscillator = null;
+  sirenGain = null;
+  sirenHighTone = false;
+}
+
+function hasLineOfSight(fromX, fromY, toX, toY) {
+  const distance = Math.hypot(toX - fromX, toY - fromY);
+  const steps = Math.ceil(distance / 8);
+  for (let step = 1; step < steps; step += 1) {
+    const progress = step / steps;
+    const x = fromX + (toX - fromX) * progress;
+    const y = fromY + (toY - fromY) * progress;
+    const blockedByWall = gameState.walls.some((wall) =>
+      x > wall.x && x < wall.x + wall.width && y > wall.y && y < wall.y + wall.height
+    );
+    const blockedByDoor = gameState.doors.some((door) =>
+      !door.open && x > door.x && x < door.x + door.width && y > door.y && y < door.y + door.height
+    );
+    if (blockedByWall || blockedByDoor) return false;
+  }
+  return true;
+}
+
 function updateGame(deltaTime) {
   if (!gameState || gameState.status !== "running") return;
   gameState.elapsed += deltaTime;
+  gameState.remainingTime = Math.max(0, gameState.remainingTime - deltaTime);
+  if (gameState.remainingTime === 0) {
+    finishGame(false, "timeout");
+    return;
+  }
   const player = gameState.player;
   const wasStealth = player.isStealth;
   player.isStealth = pressedKeys.has("shift");
@@ -478,7 +738,8 @@ function updateGame(deltaTime) {
     guard.y = guard.from.y + (guard.to.y - guard.from.y) * guard.progress;
     const distanceToPlayer = Math.hypot(player.x - guard.x, player.y - guard.y);
     guard.detectionRadius = player.isStealth ? 58 : 120;
-    guard.alerted = distanceToPlayer < guard.detectionRadius;
+    guard.alerted = distanceToPlayer < guard.detectionRadius &&
+      hasLineOfSight(guard.x, guard.y, player.x, player.y);
     if (distanceToPlayer < player.radius + guard.radius && player.invulnerability === 0) {
       player.health = Math.max(0, player.health - 25);
       player.invulnerability = 1;
@@ -488,11 +749,17 @@ function updateGame(deltaTime) {
       updateGameHud();
       playGameTone(180, 0.16);
       if (player.health === 0) {
-        finishGame(false);
+        finishGame(false, "health");
         return;
       }
     }
   }
+
+  const detectedByPatrol = gameState.guards.some((guard) => guard.alerted);
+  gameState.alarmPercent += detectedByPatrol
+    ? (player.isStealth ? 9 : 23) * deltaTime
+    : -14 * deltaTime;
+  if (!syncAlarmState()) return;
 
   if (Math.floor(gameState.elapsed * 5) !== Math.floor((gameState.elapsed - deltaTime) * 5)) {
     document.querySelector("#game-hint").textContent = interactionHint();
@@ -503,10 +770,14 @@ function updateGame(deltaTime) {
   }
 }
 
-function finishGame(won) {
+function finishGame(won, failureReason = "detected") {
   if (!gameState || gameState.status !== "running") return;
   gameState.status = won ? "won" : "caught";
-  if (won) gameState.score += Math.max(0, 500 - Math.floor(gameState.elapsed * 5));
+  if (won) {
+    gameState.extracted = true;
+    gameState.score += Math.max(0, 500 - Math.floor(gameState.elapsed * 5));
+  }
+  stopSiren();
 
   const resultPanel = document.querySelector(".results-panel");
   const resultBadge = document.querySelector("#result-badge");
@@ -515,12 +786,18 @@ function finishGame(won) {
   resultBadge.classList.toggle("is-danger", !won);
   resultBadge.textContent = won ? "✓" : "!";
   resultState.classList.toggle("is-danger", !won);
-  resultState.textContent = won ? "MISSION COMPLETE" : "ALARM TRIGGERED";
+  resultState.textContent = won ? "MISSION COMPLETE"
+    : failureReason === "timeout" ? "TIME EXPIRED"
+      : failureReason === "health" ? "AGENT DOWN" : "ALARM TRIGGERED";
   document.querySelector("#results-eyebrow").textContent = won ? "CLEAN EXTRACTION" : "MISSION FAILED";
-  document.querySelector("#results-title").textContent = won ? "Mission complete." : "You were detected.";
+  document.querySelector("#results-title").textContent = won ? "Mission complete."
+    : failureReason === "timeout" ? "Time ran out."
+      : failureReason === "health" ? "Your health reached zero." : "Security reached lockdown.";
   document.querySelector("#results-panel-copy").textContent = won
-    ? "All data secured. Excellent work."
-    : "The patrol caught you. Reset the level and try another route.";
+    ? "Data uploaded and extraction complete. Excellent work."
+      : failureReason === "timeout" ? "The operation window closed before extraction. Retry and move quickly."
+        : failureReason === "health" ? "The patrol overwhelmed your agent. Retry and avoid direct contact."
+          : "The alarm reached 100% and security locked down the facility. Retry with a stealthier route.";
   document.querySelector("#retry-level").textContent = won ? "Play again" : "Retry level";
   updateGameHud();
   document.querySelector("#result-score").textContent = String(gameState.score).padStart(3, "0");
@@ -603,6 +880,8 @@ function drawGame() {
 
   for (const door of gameState.doors) drawDoor(door);
   drawExtractionZone();
+  if (!gameState.accessCard.collected) drawAccessCard();
+  drawTerminal();
   for (const core of gameState.cores) {
     if (!core.collected) drawCore(core);
   }
@@ -631,7 +910,7 @@ function drawDoor(door) {
 }
 
 function drawExtractionZone() {
-  const ready = gameState.cores.every((core) => core.collected);
+  const ready = gameState.terminal.active;
   const pulse = gameSettings.reducedMotion ? 0 : Math.sin(gameState.elapsed * 3) * 2;
   const radius = gameState.exit.radius + pulse;
   context.beginPath();
@@ -649,6 +928,48 @@ function drawExtractionZone() {
   context.font = "700 9px 'DM Sans', sans-serif";
   context.textAlign = "center";
   context.fillText("EXIT", gameState.exit.x, gameState.exit.y + 3);
+}
+
+function drawAccessCard() {
+  const card = gameState.accessCard;
+  const pulse = gameSettings.reducedMotion ? 0 : Math.sin(gameState.elapsed * 3) * 1.5;
+  context.save();
+  context.translate(card.x, card.y);
+  context.rotate(-0.15);
+  context.shadowBlur = gameSettings.reducedMotion ? 0 : 14;
+  context.shadowColor = "#71efff";
+  context.fillStyle = "#0e7185";
+  context.fillRect(-12 - pulse / 3, -8, 24 + pulse / 1.5, 16);
+  context.shadowBlur = 0;
+  context.strokeStyle = "#a4f6ff";
+  context.lineWidth = 1.5;
+  context.strokeRect(-12 - pulse / 3, -8, 24 + pulse / 1.5, 16);
+  context.fillStyle = "#07111d";
+  context.fillRect(-7, -3, 10, 2);
+  context.fillRect(-7, 1, 15, 2);
+  context.restore();
+}
+
+function drawTerminal() {
+  const terminal = gameState.terminal;
+  const active = terminal.active;
+  const glow = active ? "#48e49a" : "#71efff";
+  context.save();
+  context.translate(terminal.x, terminal.y);
+  context.shadowBlur = gameSettings.reducedMotion ? 0 : 12;
+  context.shadowColor = glow;
+  context.fillStyle = active ? "#123c32" : "#102b3c";
+  context.fillRect(-14, -20, 28, 40);
+  context.shadowBlur = 0;
+  context.strokeStyle = glow;
+  context.lineWidth = 2;
+  context.strokeRect(-14, -20, 28, 40);
+  context.fillStyle = active ? "#48e49a" : "#00cce8";
+  context.fillRect(-9, -14, 18, 12);
+  context.fillStyle = active ? "#aaffd4" : "#b9f8ff";
+  context.fillRect(-7, 4, 14, 2);
+  context.fillRect(-5, 9, 10, 2);
+  context.restore();
 }
 
 function drawCore(core) {
