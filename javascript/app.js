@@ -525,7 +525,7 @@ function renderLevelSelect() {
       `Best ${levelStats && levelStats.bestTime !== null
         ? formatGameTime(levelStats.bestTime) : "--:--"} · Items ${
         levelStats ? levelStats.bestItems : 0
-      }`;
+      } · Runs ${levelStats ? levelStats.attempts : 0}`;
     card.querySelector("[data-level-state]").textContent = completed
       ? "COMPLETED"
       : unlocked ? "UNLOCKED" : "LOCKED";
@@ -537,9 +537,10 @@ function renderLevelSelect() {
 }
 
 function getBestCampaignTime() {
-  if (campaignProgress.completedLevels.length < 3) return 0;
-  return [1, 2, 3].reduce((total, level) =>
-    total + (campaignProgress.levelStats[level]?.bestTime || 0), 0);
+  if (campaignProgress.completedLevels.length < 3) return null;
+  const bestTimes = [1, 2, 3].map((level) => campaignProgress.levelStats[level]?.bestTime);
+  if (bestTimes.some((time) => !Number.isFinite(time))) return null;
+  return bestTimes.reduce((total, time) => total + time, 0);
 }
 
 function loadGameSettings() {
@@ -737,7 +738,7 @@ function isValidSavedRun(run) {
     ["patrol", "chase", "search", "return"].includes(guard.mode) &&
     finite(guard.suspicion, 0, 1) &&
     finite(guard.searchTime, 0, 10) &&
-    finite(guard.facingAngle, -Math.PI * 2, Math.PI * 2) &&
+    finite(guard.facingAngle, -Math.PI * 4, Math.PI * 4) &&
     (guard.lastKnown === null || validPoint(guard.lastKnown)) &&
     (guard.returnTarget === null ||
       (validPoint(guard.returnTarget) && finite(guard.returnTarget.progress, 0, 1))));
@@ -1937,8 +1938,9 @@ function finishGame(won, failureReason = "detected") {
       `${campaignProgress.completedLevels.length} / 3`;
     document.querySelector("#victory-items").textContent =
       String(campaignProgress.totalItemsCollected).padStart(2, "0");
+    const bestCampaignTime = getBestCampaignTime();
     document.querySelector("#victory-time").textContent =
-      formatGameTime(getBestCampaignTime());
+      bestCampaignTime === null ? "--:--" : formatGameTime(bestCampaignTime);
     showGameScreen("victory-screen");
     return;
   }
