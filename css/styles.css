@@ -246,7 +246,7 @@ h2 {
 .primary-button:hover {
   transform: translateY(-1px);
   background: var(--accent-bright);
-  box-shadow: 0 0 24px rgb(0 204 232 / 18%);
+  box-shadow: 0 0 24px rgb(0 204 232 / 32%), 0 0 48px rgb(0 204 232 / 12%);
 }
 
 .primary-button:focus-visible,
@@ -502,6 +502,7 @@ input:focus-visible {
 .secondary-button:hover {
   border-color: #286071;
   background: #112233;
+  box-shadow: 0 0 18px rgb(0 204 232 / 10%);
 }
 
 .ring-content {
@@ -646,6 +647,10 @@ input:focus-visible {
   display: none !important;
 }
 
+.game-screen.screen-enter {
+  animation: screen-enter 260ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
 .game-screen,
 .content-screen,
 .play-heading,
@@ -717,6 +722,10 @@ input:focus-visible {
 .menu-button {
   width: 100%;
   min-height: 48px;
+}
+
+.menu-button.primary-button {
+  box-shadow: 0 0 20px rgb(0 204 232 / 14%);
 }
 
 .text-button {
@@ -1059,6 +1068,7 @@ input:focus-visible {
   border-color: rgb(255 82 105 / 42%);
   background: rgb(255 82 105 / 8%);
   color: #ff9eab;
+  animation: warning-flash 750ms ease-in-out infinite alternate;
 }
 
 .mission-objectives {
@@ -1167,6 +1177,7 @@ input:focus-visible {
     linear-gradient(90deg, rgb(0 204 232 / 5%) 1px, transparent 1px),
     #070e18;
   background-size: 32px 32px;
+  box-shadow: 0 12px 42px rgb(0 0 0 / 24%), inset 0 0 30px rgb(0 204 232 / 3%);
 }
 
 .canvas-frame canvas {
@@ -1174,6 +1185,12 @@ input:focus-visible {
   display: block;
   width: 100%;
   height: 100%;
+  outline: none;
+}
+
+.canvas-frame canvas:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: -4px;
 }
 
 .play-footer {
@@ -1327,7 +1344,7 @@ input:focus-visible {
 
 .result-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 28px 0;
   padding: 18px 0;
   border: 1px solid var(--line);
@@ -1355,6 +1372,19 @@ input:focus-visible {
   color: var(--accent-bright);
   font-family: "Space Grotesk", sans-serif;
   font-size: 21px;
+}
+
+.victory-panel h1 {
+  color: var(--success);
+  text-shadow: 0 0 28px rgb(72 228 154 / 18%);
+}
+
+.victory-panel .result-badge {
+  box-shadow: 0 0 28px rgb(72 228 154 / 16%);
+}
+
+.victory-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .result-actions {
@@ -1418,6 +1448,27 @@ input:focus-visible {
   touch-action: none;
 }
 
+.touch-controls {
+  display: none;
+}
+
+@keyframes screen-enter {
+  from {
+    opacity: 0;
+    transform: translateY(9px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes warning-flash {
+  to {
+    box-shadow: 0 0 20px rgb(255 82 105 / 20%);
+  }
+}
+
 @media (max-width: 700px) {
   .game-shell {
     width: min(100% - 32px, 520px);
@@ -1459,6 +1510,84 @@ input:focus-visible {
 
   .canvas-frame {
     min-height: 260px;
+  }
+
+  .touch-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 14px 0 4px;
+    user-select: none;
+  }
+
+  .touch-dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 48px);
+    grid-template-rows: repeat(3, 44px);
+    gap: 4px;
+  }
+
+  .touch-dpad button,
+  .touch-actions button {
+    min-width: 48px;
+    min-height: 44px;
+    border: 1px solid #285064;
+    border-radius: 11px;
+    background: linear-gradient(145deg, #102436, #091522);
+    color: var(--accent-bright);
+    font-weight: 800;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .touch-dpad button:active,
+  .touch-dpad button.is-pressed,
+  .touch-actions button:active {
+    border-color: var(--accent-bright);
+    background: #123647;
+    box-shadow: 0 0 18px rgb(0 204 232 / 22%);
+  }
+
+  .touch-dpad button:nth-child(1) {
+    grid-area: 1 / 2;
+  }
+
+  .touch-dpad button:nth-child(2) {
+    grid-area: 2 / 1;
+  }
+
+  .touch-dpad span {
+    grid-area: 2 / 2;
+  }
+
+  .touch-dpad button:nth-child(4) {
+    grid-area: 2 / 3;
+  }
+
+  .touch-dpad button:nth-child(5) {
+    grid-area: 3 / 2;
+  }
+
+  .touch-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(74px, 1fr));
+    gap: 8px;
+  }
+
+  .touch-actions button {
+    display: grid;
+    min-width: 76px;
+    min-height: 58px;
+    place-content: center;
+    gap: 3px;
+    font-size: 15px;
+  }
+
+  .touch-actions button span {
+    color: #9aafc3;
+    font-size: 8px;
+    letter-spacing: 0.8px;
   }
 
   .play-footer {
@@ -1509,8 +1638,55 @@ input:focus-visible {
     grid-template-columns: 1fr;
   }
 
+  .result-stats,
+  .victory-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 0;
+  }
+
+  .result-stats div:nth-child(3) {
+    border-left: 0;
+  }
+
+  .touch-controls {
+    gap: 8px;
+  }
+
+  .touch-dpad {
+    grid-template-columns: repeat(3, 42px);
+    grid-template-rows: repeat(3, 40px);
+    gap: 3px;
+  }
+
+  .touch-dpad button {
+    min-width: 42px;
+    min-height: 40px;
+  }
+
+  .touch-actions {
+    grid-template-columns: repeat(2, minmax(62px, 1fr));
+  }
+
+  .touch-actions button {
+    min-width: 62px;
+  }
+
   .game-hud {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (max-height: 520px) and (max-width: 900px) {
+    .canvas-frame {
+      min-height: 190px;
+    }
+
+    .play-heading {
+      padding: 14px 0 10px;
+    }
+
+    .mission-objectives {
+      padding: 8px;
+    }
   }
 
   .objective-list {

@@ -79,7 +79,12 @@ function showGameScreen(id) {
   if (id === "level-select") renderLevelSelect();
   if (id === "main-menu") updateContinueButton();
   if (gameSettings.musicEnabled) startBackgroundMusic();
-  if (id !== "game-screen") pressedKeys.clear();
+  if (id !== "game-screen") {
+    pressedKeys.clear();
+    for (const control of touchControls.querySelectorAll(".is-pressed")) {
+      control.classList.remove("is-pressed");
+    }
+  }
   targetScreen.classList.remove("screen-enter");
   void targetScreen.offsetWidth;
   targetScreen.classList.add("screen-enter");
@@ -133,6 +138,7 @@ function startLevel(level) {
   renderMissionObjectives();
   updateGameHud();
   document.querySelector("#game-hint").textContent = interactionHint();
+  saveCurrentRun();
   showGameScreen("game-screen");
 }
 
@@ -208,6 +214,28 @@ motionSetting.addEventListener("change", () => {
 for (const button of document.querySelectorAll("[data-exit-game]")) {
   button.addEventListener("click", () => exitDialog.showModal());
 }
+touchControls.addEventListener("pointerdown", (event) => {
+  const control = event.target.closest("[data-control-key]");
+  if (!control || activeScreen !== "game-screen" || !gameState) return;
+  event.preventDefault();
+  pressedKeys.add(control.dataset.controlKey);
+  control.classList.add("is-pressed");
+  control.setPointerCapture(event.pointerId);
+});
+function releaseTouchControl(event) {
+  const control = event.target.closest("[data-control-key]");
+  if (!control) return;
+  pressedKeys.delete(control.dataset.controlKey);
+  control.classList.remove("is-pressed");
+}
+touchControls.addEventListener("pointerup", releaseTouchControl);
+touchControls.addEventListener("pointercancel", releaseTouchControl);
+touchControls.addEventListener("lostpointercapture", releaseTouchControl);
+touchControls.addEventListener("click", (event) => {
+  const action = event.target.closest("[data-control-action]");
+  if (!action || activeScreen !== "game-screen") return;
+  if (action.dataset.controlAction === "interact") interactWithWorld();
+});
 document.querySelector("#cancel-exit").addEventListener("click", () => exitDialog.close());
 document.querySelector("#stay-in-game").addEventListener("click", () => exitDialog.close());
 document.querySelector("#confirm-exit").addEventListener("click", () => {
@@ -492,6 +520,12 @@ function renderLevelSelect() {
     card.querySelector(".level-name").textContent = definition.name;
     card.querySelector(".level-difficulty").textContent = definition.difficulty;
     card.querySelector(".level-description").textContent = definition.description;
+    const levelStats = campaignProgress.levelStats[level];
+    card.querySelector("[data-level-record]").textContent =
+      `Best ${levelStats && levelStats.bestTime !== null
+        ? formatGameTime(levelStats.bestTime) : "--:--"} · Items ${
+        levelStats ? levelStats.bestItems : 0
+      }`;
     card.querySelector("[data-level-state]").textContent = completed
       ? "COMPLETED"
       : unlocked ? "UNLOCKED" : "LOCKED";
@@ -500,6 +534,12 @@ function renderLevelSelect() {
       completed ? "completed" : unlocked ? "unlocked" : "locked"
     }${unlocked ? "" : `. Complete level ${level - 1} to unlock.`}`);
   }
+}
+
+function getBestCampaignTime() {
+  if (campaignProgress.completedLevels.length < 3) return 0;
+  return [1, 2, 3].reduce((total, level) =>
+    total + (campaignProgress.levelStats[level]?.bestTime || 0), 0);
 }
 
 function loadGameSettings() {
@@ -675,7 +715,10 @@ function isValidSavedRun(run) {
       run.status !== "running" || !finite(run.elapsed, 0, definition.duration) ||
       !finite(run.remainingTime, 0, definition.duration) ||
       !finite(run.alarmPercent, 0, 99.99) || !finite(run.score, 0, 100000) ||
-      !run.player || !validPoint(run.player) || !finite(run.player.health, 1, 100) ||
+      !run.player || !finite(run.player.x, 13, worldSize.width - 13) ||
+      !finite(run.player.y, 13, worldSize.height - 13) ||
+      !finite(run.player.health, 1, 100) || !finite(run.player.facingX, -1, 1) ||
+      !finite(run.player.facingY, -1, 1) || typeof run.player.isStealth !== "boolean" ||
       !booleansMatch(run.cores, definition.cores.length) ||
       !booleansMatch(run.terminals, definition.terminals.length) ||
       !booleansMatch(run.doorsOpen, definition.doors.length) ||
@@ -1712,6 +1755,7 @@ function updateLaser(laser, player, deltaTime) {
   if (collision && laser.hitCooldown === 0) {
     laser.hitCooldown = 0.85;
     player.health = Math.max(0, player.health - 15);
+    spawnParticles(player.x, player.y, "#ff5269", 10);
     updateGameHud();
     playGameTone(150, 0.18);
   }
@@ -1803,6 +1847,7 @@ function updateGame(deltaTime) {
     if (distanceToPlayer < player.radius + guard.radius && player.invulnerability === 0) {
       player.health = Math.max(0, player.health - 25);
       player.invulnerability = 1;
+      spawnParticles(player.x, player.y, "#ff5269", 12);
       const distance = distanceToPlayer || 1;
       player.vx = (player.x - guard.x) / distance * 100;
       player.vy = (player.y - guard.y) / distance * 100;
@@ -1893,7 +1938,7 @@ function finishGame(won, failureReason = "detected") {
     document.querySelector("#victory-items").textContent =
       String(campaignProgress.totalItemsCollected).padStart(2, "0");
     document.querySelector("#victory-time").textContent =
-      formatGameTime(campaignProgress.totalPlayTime);
+      formatGameTime(getBestCampaignTime());
     showGameScreen("victory-screen");
     return;
   }
@@ -1985,6 +2030,7 @@ function drawGame() {
   }
   for (const guard of gameState.guards) drawGuard(guard);
   drawPlayer();
+  drawParticleEffects();
   drawCanvasLabels(cameraX, cameraY);
 }
 
@@ -2203,16 +2249,30 @@ function drawGuard(guard) {
   context.stroke();
   context.setLineDash([]);
 
+  const bob = gameSettings.reducedMotion ? 0 : Math.sin(guard.animationTime) * 1.4;
+  context.fillStyle = "rgba(0, 0, 0, 0.38)";
   context.beginPath();
-  context.arc(guard.x, guard.y, guard.radius, 0, Math.PI * 2);
+  context.ellipse(guard.x, guard.y + 5, 14, 8, 0, 0, Math.PI * 2);
+  context.fill();
+  context.beginPath();
+  context.arc(guard.x, guard.y + bob, guard.radius, 0, Math.PI * 2);
   context.fillStyle = guard.alerted ? "#ff5269"
     : guard.suspicion > 0.05 ? "#d78a42" : "rgba(255, 82, 105, 0.6)";
   context.fill();
   context.strokeStyle = guard.alerted ? "#ffc2cb" : guard.suspicion > 0.05 ? "#ffd08b" : "#ff5269";
   context.lineWidth = 2;
   context.stroke();
+  context.beginPath();
+  context.moveTo(guard.x - 6, guard.y + bob + 8);
+  context.lineTo(guard.x - 8, guard.y + bob + 12);
+  context.moveTo(guard.x + 6, guard.y + bob + 8);
+  context.lineTo(guard.x + 8, guard.y + bob + 12);
+  context.strokeStyle = guard.alerted ? "#ffc2cb" : "#ff8292";
+  context.lineWidth = 2;
+  context.lineCap = "round";
+  context.stroke();
   context.save();
-  context.translate(guard.x, guard.y);
+  context.translate(guard.x, guard.y + bob);
   context.rotate(guard.facingAngle);
   context.beginPath();
   context.moveTo(guard.radius - 1, -3);
@@ -2228,6 +2288,21 @@ function drawGuard(guard) {
     context.textAlign = "center";
     context.fillText(guard.mode === "chase" ? "!" : "?", guard.x, guard.y - 17);
   }
+}
+
+function drawParticleEffects() {
+  if (!gameState || gameSettings.reducedMotion) return;
+  for (const particle of gameState.particles) {
+    context.globalAlpha = particle.life / particle.maxLife;
+    context.fillStyle = particle.color;
+    context.shadowBlur = 10;
+    context.shadowColor = particle.color;
+    context.beginPath();
+    context.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.globalAlpha = 1;
+  context.shadowBlur = 0;
 }
 
 function drawPlayer() {
@@ -2310,18 +2385,30 @@ function gameLoop(timestamp) {
 }
 
 window.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") {
+  const key = event.key.toLowerCase();
+  if (event.key === "Escape" || key === "p") {
     if (activeScreen === "game-screen") {
       event.preventDefault();
       showGameScreen("pause-screen");
     } else if (activeScreen === "pause-screen") {
       event.preventDefault();
       showGameScreen("game-screen");
+    } else if (event.key === "Escape" && activeScreen === "settings-screen") {
+      event.preventDefault();
+      showGameScreen(settingsReturnScreen);
+    } else if (event.key === "Escape" &&
+        ["level-select", "instructions-screen", "results-screen", "victory-screen"].includes(activeScreen)) {
+      event.preventDefault();
+      showGameScreen("main-menu");
     }
     return;
   }
 
-  const key = event.key.toLowerCase();
+  if (key === "r" && ["pause-screen", "results-screen"].includes(activeScreen)) {
+    event.preventDefault();
+    startLevel(selectedLevel);
+    return;
+  }
   if (key === "e" && activeScreen === "game-screen" && !event.repeat) {
     event.preventDefault();
     interactWithWorld();
@@ -2342,7 +2429,11 @@ window.addEventListener("blur", () => pressedKeys.clear());
 window.addEventListener("resize", resizeCanvas);
 document.addEventListener("visibilitychange", () => {
   pressedKeys.clear();
-  previousFrameTime = 0;
+  if (document.hidden && activeScreen === "game-screen") {
+    showGameScreen("pause-screen");
+  } else {
+    previousFrameTime = 0;
+  }
 });
 
 if (!context) {
