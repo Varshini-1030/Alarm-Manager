@@ -134,7 +134,10 @@ document.querySelector("#confirm-exit").addEventListener("click", () => {
 
 const levelDefinitions = {
   1: {
+    duration: 180,
     cores: [[150, 100], [360, 380], [540, 110], [730, 190]],
+    accessCard: { x: 130, y: 320 },
+    terminal: { x: 850, y: 100, label: "UPLOAD TERMINAL" },
     doors: [{ x: 480, y: 68, width: 26, height: 108, open: false, label: "SECURITY GATE" }],
     walls: [
       { x: 220, y: 65, width: 34, height: 170 },
@@ -148,7 +151,10 @@ const levelDefinitions = {
     ]
   },
   2: {
+    duration: 150,
     cores: [[120, 100], [300, 390], [475, 130], [650, 380], [840, 115]],
+    accessCard: { x: 105, y: 350 },
+    terminal: { x: 850, y: 420, label: "CONTROL TERMINAL" },
     doors: [{ x: 610, y: 285, width: 26, height: 110, open: false, label: "CONTROL GATE" }],
     walls: [
       { x: 180, y: 90, width: 34, height: 220 },
@@ -163,7 +169,10 @@ const levelDefinitions = {
     ]
   },
   3: {
+    duration: 120,
     cores: [[115, 115], [350, 145], [545, 385], [680, 110], [865, 370], [350, 400]],
+    accessCard: { x: 100, y: 355 },
+    terminal: { x: 850, y: 220, label: "VAULT TERMINAL" },
     doors: [{ x: 500, y: 315, width: 26, height: 110, open: false, label: "VAULT GATE" }],
     walls: [
       { x: 155, y: 70, width: 32, height: 190 },

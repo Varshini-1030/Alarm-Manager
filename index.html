@@ -71,7 +71,11 @@
       <section class="game-screen content-screen play-screen" id="game-screen" data-game-screen aria-labelledby="game-title" hidden>
         <header class="screen-header">
           <span class="menu-tag">ALARM MANAGER <span id="current-level">LEVEL 01</span></span>
-          <span class="security-status"><span class="security-dot" aria-hidden="true"></span> SECURITY ACTIVE</span>
+          <span class="security-status" id="alarm-state-badge" data-tier="safe">
+            <span class="security-dot" aria-hidden="true"></span>
+            <span id="alarm-state-label">SAFE</span>
+            <strong id="alarm-percent">0%</strong>
+          </span>
           <button class="secondary-button" type="button" data-screen-target="pause-screen">Ⅱ <span>Pause</span></button>
         </header>
         <div class="play-heading">
@@ -80,14 +84,53 @@
             <h1 id="game-title">Secure the facility data.</h1>
           </div>
           <div class="game-hud" aria-label="Game status">
-            <span>TIME <strong id="game-timer">--:--</strong></span>
-            <span>DATA <strong id="game-data">0 / 0</strong></span>
-            <span>POINTS <strong id="game-score">000</strong></span>
+            <span>COUNTDOWN <strong id="game-timer">03:00</strong></span>
+            <span>ALARM
+              <strong id="alarm-percent-hud">0%</strong>
+              <span class="alarm-meter" id="alarm-meter" role="meter" aria-label="Security alarm" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Safe, 0 percent">
+                <span id="alarm-meter-fill"></span>
+              </span>
+            </span>
             <span>HEALTH <strong id="game-health">100%</strong></span>
+            <span>ACCESS CARD <strong id="game-card">0 / 1</strong></span>
+            <span>ENCRYPTED DATA <strong id="game-data">0 / 0</strong></span>
+            <span>TERMINAL <strong id="game-terminal">LOCKED</strong></span>
+            <span>SCORE <strong id="game-score">000</strong></span>
             <span>SPEED <strong id="game-speed">225</strong></span>
             <span>MODE <strong id="game-mode">ACTIVE</strong></span>
           </div>
         </div>
+        <section class="mission-objectives" aria-labelledby="objectives-title">
+          <div class="objective-heading">
+            <h2 id="objectives-title">Mission objectives</h2>
+            <span id="objective-summary">0 / 4 complete</span>
+          </div>
+          <ol class="objective-list">
+            <li id="objective-card">
+              <span class="objective-index">01</span>
+              <span class="objective-name">Acquire access card</span>
+              <strong id="objective-card-status">SEARCH</strong>
+            </li>
+            <li id="objective-data">
+              <span class="objective-index">02</span>
+              <span class="objective-name">Recover encrypted data</span>
+              <strong id="objective-data-status">0 / 0</strong>
+            </li>
+            <li id="objective-terminal">
+              <span class="objective-index">03</span>
+              <span class="objective-name">Upload at computer terminal</span>
+              <strong id="objective-terminal-status">LOCKED</strong>
+            </li>
+            <li id="objective-extraction">
+              <span class="objective-index">04</span>
+              <span class="objective-name">Reach extraction</span>
+              <strong id="objective-extraction-status">LOCKED</strong>
+            </li>
+          </ol>
+        </section>
+        <p class="alarm-warning" id="alarm-warning" data-tier="safe" role="status" aria-live="polite">
+          Security clear. Stay out of patrol detection zones.
+        </p>
         <div class="canvas-frame">
           <canvas id="game-canvas" width="960" height="480" aria-label="Game play area">
             Canvas is not available in this browser. Use a current browser to play.
@@ -150,10 +193,10 @@
           <p class="eyebrow">HOW TO PLAY</p>
           <h1 id="instructions-title">Stay invisible. Get out clean.</h1>
           <ol class="instruction-list">
-            <li><span>01</span><div><strong>Move and stay stealthy</strong><p>Use WASD or arrow keys. Hold Shift to move slower and reduce detection.</p></div></li>
-            <li><span>02</span><div><strong>Interact with E</strong><p>Recover nearby data cores, open security doors, and activate extraction.</p></div></li>
-            <li><span>03</span><div><strong>Protect your health</strong><p>Patrol contact costs health. Break away before the next hit.</p></div></li>
-            <li><span>04</span><div><strong>Reach extraction</strong><p>Secure every green data core, then use E at the cyan exit zone.</p></div></li>
+            <li><span>01</span><div><strong>Move and stay stealthy</strong><p>Use WASD or arrow keys. Hold Shift to move slower and shrink patrol detection range.</p></div></li>
+            <li><span>02</span><div><strong>Manage the alarm</strong><p>Detection raises security from Safe (0–25%) through Critical (76–99%). Break line of sight or use stealth to bring it down. At 100%, the mission fails.</p></div></li>
+            <li><span>03</span><div><strong>Complete objectives with E</strong><p>Find an access card, recover encrypted data, and upload it at the computer terminal.</p></div></li>
+            <li><span>04</span><div><strong>Extract with your team</strong><p>Keep your health up, watch the countdown, then use E at the exit.</p></div></li>
           </ol>
           <button class="primary-button menu-button" type="button" data-screen-target="level-select">Choose a level</button>
         </div>
