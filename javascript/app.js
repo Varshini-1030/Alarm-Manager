@@ -1203,7 +1203,7 @@ function interactionHint() {
   const nearbyCore = gameState.cores.find((core) =>
     !core.collected && Math.hypot(player.x - core.x, player.y - core.y) < player.radius + 22
   );
-  if (nearbyCore) return "E RECOVER ENCRYPTED DATA";
+  if (nearbyCore) return "MOVE OVER TO RECOVER ENCRYPTED DATA";
 
   const nearbyLaserControl = gameState.lasers.find((laser) =>
     !laser.disabled && Math.hypot(player.x - laser.control.x, player.y - laser.control.y) < player.radius + 42
@@ -1259,6 +1259,19 @@ function interactionHint() {
     : "E INTERACT · HOLD SHIFT TO MOVE STEALTHILY";
 }
 
+function collectCore(core) {
+  if (!gameState || gameState.status !== "running" || core.collected) return false;
+  core.collected = true;
+  gameState.score += 100;
+  spawnParticles(core.x, core.y, "#48e49a", 16);
+  updateGameHud();
+  saveCurrentRun();
+  playGameTone(760, 0.12);
+  document.querySelector("#game-hint").textContent =
+    "Encrypted data secured. Keep clear of the patrols.";
+  return true;
+}
+
 function interactWithWorld() {
   if (activeScreen !== "game-screen" || !gameState || gameState.status !== "running") return;
   const player = gameState.player;
@@ -1281,14 +1294,7 @@ function interactWithWorld() {
     !core.collected && Math.hypot(player.x - core.x, player.y - core.y) < player.radius + 22
   );
   if (nearbyCore) {
-    nearbyCore.collected = true;
-    gameState.score += 100;
-    spawnParticles(nearbyCore.x, nearbyCore.y, "#48e49a", 16);
-    updateGameHud();
-    saveCurrentRun();
-    playGameTone(760, 0.12);
-    document.querySelector("#game-hint").textContent =
-      "Encrypted data secured. Keep clear of the patrols.";
+    collectCore(nearbyCore);
     return;
   }
 
@@ -1844,6 +1850,10 @@ function updateGame(deltaTime) {
   player.animationTime += deltaTime * (player.isMoving ? 9 : 2);
   if (wasStealth !== player.isStealth) updateGameHud();
   movePlayer(player.vx * deltaTime, player.vy * deltaTime);
+  const touchingCore = gameState.cores.find((core) =>
+    !core.collected && Math.hypot(player.x - core.x, player.y - core.y) < player.radius + 10
+  );
+  if (touchingCore) collectCore(touchingCore);
   player.footstepTimer = Math.max(0, player.footstepTimer - deltaTime);
   if (player.isMoving && player.footstepTimer === 0) {
     playFootstep(player.isStealth);
