@@ -315,6 +315,7 @@ function createLevelState(level) {
       mode: "patrol",
       alerted: false,
       seesPlayer: false,
+      suspicion: 0,
       lastKnown: null,
       searchTime: 0,
       progress: 0,
@@ -323,8 +324,9 @@ function createLevelState(level) {
       x: guard.from.x,
       y: guard.from.y
     })),
-    cameras: definition.cameras.map((camera) => ({
+    cameras: definition.cameras.map((camera, index) => ({
       ...camera,
+      label: camera.label || `CAMERA ${index + 1}`,
       baseAngle: camera.angle,
       halfAngle: 0.62,
       range: 190,
@@ -333,8 +335,9 @@ function createLevelState(level) {
       detected: false,
       identified: false
     })),
-    lasers: definition.lasers.map((laser) => ({
+    lasers: definition.lasers.map((laser, index) => ({
       ...laser,
+      label: laser.label || `LASER ${index + 1}`,
       from: { ...laser.from },
       to: { ...laser.to },
       control: { ...laser.control },
@@ -591,6 +594,17 @@ function interactionHint() {
   );
   if (nearbyCore) return "E RECOVER ENCRYPTED DATA";
 
+  const nearbyLaserControl = gameState.lasers.find((laser) =>
+    !laser.disabled && Math.hypot(player.x - laser.control.x, player.y - laser.control.y) < player.radius + 42
+  );
+  if (nearbyLaserControl) return `E DISABLE ${nearbyLaserControl.label}`;
+
+  const nearbyCamera = gameState.cameras.find((camera) =>
+    !camera.disabled && Math.hypot(player.x - camera.x, player.y - camera.y) < player.radius + 42
+  );
+  if (nearbyCamera) return `E DISABLE ${nearbyCamera.label}`;
+  if (gameState.laserWarning) return "LASER WARNING · MOVE CLEAR OR DISABLE AT THE MARKED CONTROL";
+
   const terminalDistance = Math.hypot(player.x - gameState.terminal.x, player.y - gameState.terminal.y);
   if (terminalDistance < player.radius + 38) {
     return gameState.terminal.active
@@ -645,6 +659,31 @@ function interactWithWorld() {
     playGameTone(760, 0.12);
     document.querySelector("#game-hint").textContent =
       "Encrypted data secured. Keep clear of the patrols.";
+    return;
+  }
+
+  const nearbyLaserControl = gameState.lasers.find((laser) =>
+    !laser.disabled && Math.hypot(player.x - laser.control.x, player.y - laser.control.y) < player.radius + 42
+  );
+  if (nearbyLaserControl) {
+    nearbyLaserControl.disabled = true;
+    updateGameHud();
+    playGameTone(640, 0.14);
+    document.querySelector("#game-hint").textContent =
+      `${nearbyLaserControl.label} disabled. The beam is safe to cross.`;
+    return;
+  }
+
+  const nearbyCamera = gameState.cameras.find((camera) =>
+    !camera.disabled && Math.hypot(player.x - camera.x, player.y - camera.y) < player.radius + 42
+  );
+  if (nearbyCamera) {
+    nearbyCamera.disabled = true;
+    nearbyCamera.detected = false;
+    updateGameHud();
+    playGameTone(480, 0.14);
+    document.querySelector("#game-hint").textContent =
+      `${nearbyCamera.label} disabled. Its detection cone is offline.`;
     return;
   }
 
@@ -799,6 +838,176 @@ function hasLineOfSight(fromX, fromY, toX, toY) {
   return true;
 }
 
+function isInVisionCone(fromX, fromY, facingAngle, range, halfAngle, toX, toY) {
+  const deltaX = toX - fromX;
+  const deltaY = toY - fromY;
+  const distance = Math.hypot(deltaX, deltaY);
+  if (distance > range) return false;
+  const angleDifference = Math.atan2(
+    Math.sin(Math.atan2(deltaY, deltaX) - facingAngle),
+    Math.cos(Math.atan2(deltaY, deltaX) - facingAngle)
+  );
+  return Math.abs(angleDifference) <= halfAngle;
+}
+
+function routePointAt(guard, progress) {
+  return {
+    x: guard.from.x + (guard.to.x - guard.from.x) * progress,
+    y: guard.from.y + (guard.to.y - guard.from.y) * progress
+  };
+}
+
+function projectGuardOntoRoute(guard) {
+  const routeX = guard.to.x - guard.from.x;
+  const routeY = guard.to.y - guard.from.y;
+  const routeLengthSquared = routeX * routeX + routeY * routeY;
+  const progress = Math.max(0, Math.min(1,
+    ((guard.x - guard.from.x) * routeX + (guard.y - guard.from.y) * routeY) / routeLengthSquared
+  ));
+  return { ...routePointAt(guard, progress), progress };
+}
+
+function moveGuardToward(guard, target, speed, deltaTime) {
+  const deltaX = target.x - guard.x;
+  const deltaY = target.y - guard.y;
+  const distance = Math.hypot(deltaX, deltaY);
+  if (distance < 1) return true;
+  guard.facingAngle = Math.atan2(deltaY, deltaX);
+  const step = Math.min(distance, speed * deltaTime);
+  const nextX = guard.x + deltaX / distance * step;
+  const nextY = guard.y + deltaY / distance * step;
+  if (!collidesWithWall(nextX, nextY, guard.radius)) {
+    guard.x = nextX;
+    guard.y = nextY;
+  } else {
+    if (!collidesWithWall(nextX, guard.y, guard.radius)) guard.x = nextX;
+    if (!collidesWithWall(guard.x, nextY, guard.radius)) guard.y = nextY;
+  }
+  return Math.hypot(target.x - guard.x, target.y - guard.y) < 12;
+}
+
+function updatePatrolGuard(guard, player, deltaTime) {
+  const routeLength = Math.hypot(guard.to.x - guard.from.x, guard.to.y - guard.from.y);
+  const detectionRadius = player.isStealth ? 88 : 154;
+  const halfAngle = player.isStealth ? 0.62 : 0.82;
+  const seesCandidate = isInVisionCone(
+    guard.x,
+    guard.y,
+    guard.facingAngle,
+    detectionRadius,
+    halfAngle,
+    player.x,
+    player.y
+  ) && hasLineOfSight(guard.x, guard.y, player.x, player.y);
+  guard.suspicion = seesCandidate
+    ? Math.min(1, guard.suspicion + deltaTime * (player.isStealth ? 1.8 : 3.2))
+    : Math.max(0, guard.suspicion - deltaTime * 0.7);
+  guard.detectionRadius = detectionRadius;
+  guard.visionHalfAngle = halfAngle;
+  guard.seesPlayer = seesCandidate && guard.suspicion >= 0.35;
+
+  if (guard.seesPlayer) {
+    guard.mode = "chase";
+    guard.lastKnown = { x: player.x, y: player.y };
+    guard.searchTime = 3.8;
+  } else if (guard.mode === "chase") {
+    guard.mode = "search";
+    guard.searchTime = 3.8;
+  }
+
+  if (guard.mode === "chase") {
+    guard.facingAngle = Math.atan2(player.y - guard.y, player.x - guard.x);
+    moveGuardToward(guard, player, guard.speed * 1.55, deltaTime);
+  } else if (guard.mode === "search") {
+    const reachedLastKnown = moveGuardToward(guard, guard.lastKnown, guard.speed * 1.15, deltaTime);
+    guard.searchTime -= deltaTime;
+    if (reachedLastKnown) {
+      guard.facingAngle += deltaTime * 1.6;
+    }
+    if (guard.searchTime <= 0) {
+      guard.mode = "return";
+      guard.returnTarget = projectGuardOntoRoute(guard);
+    }
+  } else if (guard.mode === "return") {
+    const reachedRoute = moveGuardToward(guard, guard.returnTarget, guard.speed * 1.1, deltaTime);
+    if (reachedRoute) {
+      guard.x = guard.returnTarget.x;
+      guard.y = guard.returnTarget.y;
+      guard.progress = guard.returnTarget.progress;
+      guard.mode = "patrol";
+    }
+  } else {
+    guard.progress += guard.direction * guard.speed * deltaTime / routeLength;
+    if (guard.progress >= 1 || guard.progress <= 0) {
+      guard.progress = Math.max(0, Math.min(1, guard.progress));
+      guard.direction *= -1;
+    }
+    const routePosition = routePointAt(guard, guard.progress);
+    guard.x = routePosition.x;
+    guard.y = routePosition.y;
+    guard.facingAngle = Math.atan2(guard.to.y - guard.from.y, guard.to.x - guard.from.x) +
+      (guard.direction < 0 ? Math.PI : 0);
+  }
+  guard.alerted = guard.mode === "chase" || guard.mode === "search";
+}
+
+function updateCamera(camera, player) {
+  camera.angle = camera.baseAngle +
+    Math.sin(gameState.elapsed * camera.sweepSpeed + camera.phase) * camera.sweep;
+  if (camera.disabled) {
+    camera.detected = false;
+    return;
+  }
+  const range = player.isStealth ? camera.range * 0.72 : camera.range;
+  camera.detected = isInVisionCone(
+    camera.x,
+    camera.y,
+    camera.angle,
+    range,
+    camera.halfAngle,
+    player.x,
+    player.y
+  ) && hasLineOfSight(camera.x, camera.y, player.x, player.y);
+  if (camera.detected) camera.identified = true;
+}
+
+function updateLaser(laser, player, deltaTime) {
+  laser.hitCooldown = Math.max(0, laser.hitCooldown - deltaTime);
+  let offsetX = 0;
+  let offsetY = 0;
+  if (laser.moving) {
+    const offset = Math.sin(gameState.elapsed * laser.moving.speed + laser.moving.phase) * 0.5 + 0.5;
+    offsetX = laser.moving.railX * offset;
+    offsetY = laser.moving.railY * offset;
+  }
+  laser.currentFrom = { x: laser.from.x + offsetX, y: laser.from.y + offsetY };
+  laser.currentTo = { x: laser.to.x + offsetX, y: laser.to.y + offsetY };
+  if (laser.disabled) {
+    laser.warning = false;
+    return false;
+  }
+  const distance = distanceToSegment(player.x, player.y, laser.currentFrom, laser.currentTo);
+  laser.warning = distance <= player.radius + 32;
+  const collision = distance <= player.radius + 3;
+  if (collision && laser.hitCooldown === 0) {
+    laser.hitCooldown = 0.85;
+    player.health = Math.max(0, player.health - 15);
+    updateGameHud();
+    playGameTone(150, 0.18);
+  }
+  return collision;
+}
+
+function distanceToSegment(x, y, start, end) {
+  const segmentX = end.x - start.x;
+  const segmentY = end.y - start.y;
+  const lengthSquared = segmentX * segmentX + segmentY * segmentY;
+  const projection = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1,
+    ((x - start.x) * segmentX + (y - start.y) * segmentY) / lengthSquared
+  ));
+  return Math.hypot(x - (start.x + projection * segmentX), y - (start.y + projection * segmentY));
+}
+
 function updateGame(deltaTime) {
   if (!gameState || gameState.status !== "running") return;
   gameState.elapsed += deltaTime;
@@ -831,18 +1040,8 @@ function updateGame(deltaTime) {
   movePlayer(player.vx * deltaTime, player.vy * deltaTime);
 
   for (const guard of gameState.guards) {
-    const routeLength = Math.hypot(guard.to.x - guard.from.x, guard.to.y - guard.from.y);
-    guard.progress += guard.direction * guard.speed * deltaTime / routeLength;
-    if (guard.progress >= 1 || guard.progress <= 0) {
-      guard.progress = Math.max(0, Math.min(1, guard.progress));
-      guard.direction *= -1;
-    }
-    guard.x = guard.from.x + (guard.to.x - guard.from.x) * guard.progress;
-    guard.y = guard.from.y + (guard.to.y - guard.from.y) * guard.progress;
+    updatePatrolGuard(guard, player, deltaTime);
     const distanceToPlayer = Math.hypot(player.x - guard.x, player.y - guard.y);
-    guard.detectionRadius = player.isStealth ? 58 : 120;
-    guard.alerted = distanceToPlayer < guard.detectionRadius &&
-      hasLineOfSight(guard.x, guard.y, player.x, player.y);
     if (distanceToPlayer < player.radius + guard.radius && player.invulnerability === 0) {
       player.health = Math.max(0, player.health - 25);
       player.invulnerability = 1;
@@ -858,10 +1057,27 @@ function updateGame(deltaTime) {
     }
   }
 
-  const detectedByPatrol = gameState.guards.some((guard) => guard.alerted);
-  gameState.alarmPercent += detectedByPatrol
-    ? (player.isStealth ? 9 : 23) * deltaTime
-    : -14 * deltaTime;
+  for (const camera of gameState.cameras) updateCamera(camera, player);
+  let laserContact = false;
+  for (const laser of gameState.lasers) {
+    laserContact = updateLaser(laser, player, deltaTime) || laserContact;
+  }
+  gameState.guardDetected = gameState.guards.some((guard) => guard.seesPlayer);
+  gameState.guardAlerted = gameState.guards.some((guard) => guard.alerted);
+  gameState.cameraDetected = gameState.cameras.some((camera) => camera.detected);
+  gameState.laserWarning = gameState.lasers.some((laser) => laser.warning);
+  gameState.laserContact = laserContact;
+  if (player.health === 0) {
+    finishGame(false, "health");
+    return;
+  }
+
+  let alarmRate = gameState.guardDetected
+    ? player.isStealth ? 9 : 23
+    : gameState.guardAlerted ? 5 : 0;
+  if (gameState.cameraDetected) alarmRate += player.isStealth ? 9 : 18;
+  if (gameState.laserContact) alarmRate += 24;
+  gameState.alarmPercent += alarmRate > 0 ? alarmRate * deltaTime : -14 * deltaTime;
   if (!syncAlarmState()) return;
 
   if (Math.floor(gameState.elapsed * 5) !== Math.floor((gameState.elapsed - deltaTime) * 5)) {
@@ -982,6 +1198,8 @@ function drawGame() {
   }
 
   for (const door of gameState.doors) drawDoor(door);
+  for (const camera of gameState.cameras) drawSecurityCamera(camera);
+  for (const laser of gameState.lasers) drawLaser(laser);
   drawExtractionZone();
   if (!gameState.accessCard.collected) drawAccessCard();
   drawTerminal();
@@ -1010,6 +1228,84 @@ function drawDoor(door) {
     context.arc(door.x + door.width / 2, door.y + door.height / 2, 3, 0, Math.PI * 2);
     context.fill();
   }
+}
+
+function drawSecurityCamera(camera) {
+  const range = gameState.player.isStealth ? camera.range * 0.72 : camera.range;
+  if (!camera.disabled) {
+    const color = camera.detected ? "255, 82, 105"
+      : camera.identified ? "255, 177, 94" : "255, 105, 121";
+    context.beginPath();
+    context.moveTo(camera.x, camera.y);
+    context.arc(
+      camera.x,
+      camera.y,
+      range,
+      camera.angle - camera.halfAngle,
+      camera.angle + camera.halfAngle
+    );
+    context.closePath();
+    context.fillStyle = `rgba(${color}, ${camera.detected ? 0.14 : camera.identified ? 0.075 : 0.055})`;
+    context.fill();
+    context.setLineDash([5, 6]);
+    context.strokeStyle = `rgba(${color}, ${camera.detected ? 0.5 : camera.identified ? 0.32 : 0.2})`;
+    context.lineWidth = 1;
+    context.stroke();
+    context.setLineDash([]);
+  }
+
+  context.save();
+  context.translate(camera.x, camera.y);
+  context.rotate(camera.angle);
+  context.fillStyle = camera.disabled ? "#174538" : camera.detected ? "#ff5269" : "#7c3542";
+  context.strokeStyle = camera.disabled ? "#48e49a" : "#ff8292";
+  context.lineWidth = 2;
+  context.fillRect(-9, -7, 18, 14);
+  context.strokeRect(-9, -7, 18, 14);
+  context.beginPath();
+  context.arc(3, 0, 3.5, 0, Math.PI * 2);
+  context.fillStyle = camera.disabled ? "#48e49a" : "#ffc2cb";
+  context.fill();
+  context.restore();
+}
+
+function drawLaser(laser) {
+  const start = laser.currentFrom;
+  const end = laser.currentTo;
+  if (laser.moving) {
+    context.setLineDash([4, 8]);
+    context.strokeStyle = "rgba(255, 82, 105, 0.17)";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(laser.from.x, laser.from.y);
+    context.lineTo(laser.from.x + laser.moving.railX, laser.from.y + laser.moving.railY);
+    context.moveTo(laser.to.x, laser.to.y);
+    context.lineTo(laser.to.x + laser.moving.railX, laser.to.y + laser.moving.railY);
+    context.stroke();
+    context.setLineDash([]);
+  }
+  context.beginPath();
+  context.moveTo(start.x, start.y);
+  context.lineTo(end.x, end.y);
+  context.lineWidth = laser.disabled ? 2 : 5;
+  context.lineCap = "round";
+  context.strokeStyle = laser.disabled ? "#315052" : laser.warning ? "#ffb15e" : "#ff5269";
+  context.shadowBlur = laser.disabled || gameSettings.reducedMotion ? 0 : laser.warning ? 18 : 10;
+  context.shadowColor = laser.warning ? "#ffb15e" : "#ff5269";
+  if (laser.disabled) context.setLineDash([5, 6]);
+  context.stroke();
+  context.setLineDash([]);
+  context.shadowBlur = 0;
+
+  context.fillStyle = laser.disabled ? "#48e49a" : "#ffb15e";
+  context.fillRect(laser.control.x - 7, laser.control.y - 7, 14, 14);
+  context.strokeStyle = laser.disabled ? "#aaffd4" : "#ffe1ad";
+  context.lineWidth = 1.5;
+  context.strokeRect(laser.control.x - 7, laser.control.y - 7, 14, 14);
+  context.fillStyle = "#07111d";
+  context.font = "700 9px 'DM Sans', sans-serif";
+  context.textAlign = "center";
+  context.fillText(laser.disabled ? "✓" : "E", laser.control.x, laser.control.y + 3);
 }
 
 function drawExtractionZone() {
@@ -1088,39 +1384,53 @@ function drawCore(core) {
 }
 
 function drawGuard(guard) {
-  const angle = Math.atan2(guard.to.y - guard.from.y, guard.to.x - guard.from.x) +
-    (guard.direction < 0 ? Math.PI : 0);
   context.beginPath();
-  context.arc(guard.x, guard.y, guard.detectionRadius || 58, 0, Math.PI * 2);
-  context.fillStyle = guard.alerted ? "rgba(255, 82, 105, 0.08)" : "rgba(255, 82, 105, 0.025)";
+  context.moveTo(guard.x, guard.y);
+  context.arc(
+    guard.x,
+    guard.y,
+    guard.detectionRadius || 88,
+    guard.facingAngle - (guard.visionHalfAngle || 0.62),
+    guard.facingAngle + (guard.visionHalfAngle || 0.62)
+  );
+  context.closePath();
+  context.fillStyle = guard.alerted
+    ? "rgba(255, 82, 105, 0.12)"
+    : guard.suspicion > 0.05 ? "rgba(255, 177, 94, 0.09)" : "rgba(255, 82, 105, 0.035)";
   context.fill();
   context.setLineDash([5, 7]);
-  context.strokeStyle = guard.alerted ? "rgba(255, 82, 105, 0.35)" : "rgba(255, 82, 105, 0.12)";
+  context.strokeStyle = guard.alerted
+    ? "rgba(255, 82, 105, 0.55)"
+    : guard.suspicion > 0.05 ? "rgba(255, 177, 94, 0.36)" : "rgba(255, 82, 105, 0.18)";
   context.lineWidth = 1;
   context.stroke();
   context.setLineDash([]);
 
   context.beginPath();
-  context.moveTo(guard.x, guard.y);
-  context.lineTo(guard.x + Math.cos(angle - 0.5) * 52, guard.y + Math.sin(angle - 0.5) * 52);
-  context.lineTo(guard.x + Math.cos(angle + 0.5) * 52, guard.y + Math.sin(angle + 0.5) * 52);
-  context.closePath();
-  context.fillStyle = guard.alerted
-    ? "rgba(255, 82, 105, 0.18)"
-    : "rgba(255, 82, 105, 0.08)";
-  context.fill();
-
-  context.beginPath();
   context.arc(guard.x, guard.y, guard.radius, 0, Math.PI * 2);
-  context.fillStyle = guard.alerted ? "#ff5269" : "rgba(255, 82, 105, 0.6)";
+  context.fillStyle = guard.alerted ? "#ff5269"
+    : guard.suspicion > 0.05 ? "#d78a42" : "rgba(255, 82, 105, 0.6)";
   context.fill();
-  context.strokeStyle = guard.alerted ? "#ffc2cb" : "#ff5269";
+  context.strokeStyle = guard.alerted ? "#ffc2cb" : guard.suspicion > 0.05 ? "#ffd08b" : "#ff5269";
   context.lineWidth = 2;
   context.stroke();
+  context.save();
+  context.translate(guard.x, guard.y);
+  context.rotate(guard.facingAngle);
   context.beginPath();
-  context.arc(guard.x, guard.y, 5, 0, Math.PI * 2);
-  context.fillStyle = "#ff8292";
+  context.moveTo(guard.radius - 1, -3);
+  context.lineTo(guard.radius + 5, 0);
+  context.lineTo(guard.radius - 1, 3);
+  context.closePath();
+  context.fillStyle = guard.alerted ? "#ffe0e4" : "#ff8292";
   context.fill();
+  context.restore();
+  if (guard.alerted) {
+    context.fillStyle = guard.mode === "chase" ? "#ff8292" : "#ffd08b";
+    context.font = "700 12px 'DM Sans', sans-serif";
+    context.textAlign = "center";
+    context.fillText(guard.mode === "chase" ? "!" : "?", guard.x, guard.y - 17);
+  }
 }
 
 function drawPlayer() {
