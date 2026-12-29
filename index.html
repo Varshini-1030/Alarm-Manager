@@ -10,12 +10,176 @@
     <script src="javascript/app.js" defer></script>
   </head>
   <body>
-    <main class="app-shell">
+    <div class="game-shell" id="game-app">
+      <section class="game-screen menu-screen" id="main-menu" data-game-screen aria-labelledby="menu-title">
+        <header class="menu-header">
+          <a class="brand" href="#main-menu" aria-label="Alarm Manager main menu">
+            <img src="assets/alarm.svg" alt="" width="34" height="34">
+            <span>Alarm<span class="brand-accent">Manager</span></span>
+          </a>
+          <span class="menu-tag">THE DAILY CHALLENGE</span>
+        </header>
+        <div class="menu-content">
+          <div class="menu-copy">
+            <p class="eyebrow">A LITTLE PLANNING GOES A LONG WAY</p>
+            <h1 id="menu-title">Own your<br><span>morning.</span></h1>
+            <p class="hero-description">Build your routine, beat the clock, and make every wake-up count.</p>
+          </div>
+          <nav class="menu-actions" aria-label="Main menu">
+            <button class="primary-button menu-button" type="button" data-screen-target="level-select">Start game <span aria-hidden="true">→</span></button>
+            <button class="secondary-button menu-button" type="button" data-screen-target="instructions-screen">How to play</button>
+            <button class="secondary-button menu-button" type="button" data-screen-target="settings" data-return="main-menu">Settings</button>
+            <button class="text-button" type="button" data-screen-target="alarm-manager-screen">Manage alarms</button>
+          </nav>
+        </div>
+        <p class="menu-footer">Plan smart. Wake ready.</p>
+      </section>
+
+      <section class="game-screen content-screen" id="level-select" data-game-screen aria-labelledby="level-title" hidden>
+        <header class="screen-header">
+          <button class="text-button" type="button" data-screen-target="main-menu">← Main menu</button>
+          <span class="menu-tag">CHOOSE YOUR CHALLENGE</span>
+        </header>
+        <div class="screen-content">
+          <p class="eyebrow">LEVEL SELECT</p>
+          <h1 id="level-title">Pick your pace.</h1>
+          <p class="hero-description">Choose a routine to start your morning challenge.</p>
+          <div class="level-grid" aria-label="Available levels">
+            <button class="level-card" type="button" data-start-level="1">
+              <span class="level-number">01</span>
+              <strong>Easy start</strong>
+              <span>One alarm. Find your rhythm.</span>
+              <span class="level-status">READY TO PLAY <span aria-hidden="true">→</span></span>
+            </button>
+            <button class="level-card" type="button" data-start-level="2">
+              <span class="level-number">02</span>
+              <strong>Busy morning</strong>
+              <span>More to do, less time to spare.</span>
+              <span class="level-status">READY TO PLAY <span aria-hidden="true">→</span></span>
+            </button>
+            <button class="level-card" type="button" data-start-level="3">
+              <span class="level-number">03</span>
+              <strong>Early bird</strong>
+              <span>Take on the toughest routine.</span>
+              <span class="level-status">READY TO PLAY <span aria-hidden="true">→</span></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="game-screen content-screen play-screen" id="game-screen" data-game-screen aria-labelledby="game-title" hidden>
+        <header class="screen-header">
+          <span class="menu-tag">ALARM MANAGER <span id="current-level">LEVEL 01</span></span>
+          <button class="secondary-button" type="button" data-screen-target="pause-screen">Ⅱ <span>Pause</span></button>
+        </header>
+        <div class="play-heading">
+          <div>
+            <p class="eyebrow">MORNING ROUTINE</p>
+            <h1 id="game-title">Your challenge starts now.</h1>
+          </div>
+          <div class="game-hud" aria-label="Game status">
+            <span>TIME <strong id="game-timer">--:--</strong></span>
+            <span>POINTS <strong id="game-score">000</strong></span>
+          </div>
+        </div>
+        <div class="canvas-frame">
+          <canvas id="game-canvas" width="960" height="480" aria-label="Game play area">
+            Your browser does not support the HTML canvas.
+          </canvas>
+          <p class="canvas-placeholder">Your game board will appear here.</p>
+        </div>
+        <div class="play-footer">
+          <span class="game-hint">Stay focused and make it through your routine.</span>
+          <button class="primary-button" type="button" data-complete-level>Complete level <span aria-hidden="true">→</span></button>
+        </div>
+      </section>
+
+      <section class="game-screen content-screen" id="pause-screen" data-game-screen aria-labelledby="pause-title" hidden>
+        <header class="screen-header">
+          <span class="menu-tag">GAME PAUSED</span>
+          <span class="menu-tag" id="pause-level">LEVEL 01</span>
+        </header>
+        <div class="center-panel">
+          <p class="eyebrow">TAKE A BREATHER</p>
+          <h1 id="pause-title">Paused.</h1>
+          <p class="hero-description">Your morning challenge is waiting when you're ready.</p>
+          <nav class="panel-actions" aria-label="Pause menu">
+            <button class="primary-button menu-button" type="button" data-screen-target="game-screen">Resume game</button>
+            <button class="secondary-button menu-button" type="button" data-restart-level>Restart level</button>
+            <button class="secondary-button menu-button" type="button" data-screen-target="settings" data-return="pause-screen">Settings</button>
+            <button class="text-button" type="button" data-screen-target="level-select">Quit to levels</button>
+          </nav>
+        </div>
+      </section>
+
+      <section class="game-screen content-screen" id="settings-screen" data-game-screen aria-labelledby="settings-title" hidden>
+        <header class="screen-header">
+          <button class="text-button" id="settings-back" type="button">← Back</button>
+          <span class="menu-tag">PREFERENCES</span>
+        </header>
+        <div class="center-panel settings-panel">
+          <p class="eyebrow">MAKE IT YOURS</p>
+          <h1 id="settings-title">Settings</h1>
+          <fieldset class="settings-options">
+            <legend class="sr-only">Game settings</legend>
+            <label class="setting-row" for="setting-sound">
+              <span><strong>Sound</strong><small>Game sounds and alarm effects</small></span>
+              <input id="setting-sound" type="checkbox" checked>
+            </label>
+            <label class="setting-row" for="setting-motion">
+              <span><strong>Reduced motion</strong><small>Reduce animated effects</small></span>
+              <input id="setting-motion" type="checkbox">
+            </label>
+          </fieldset>
+          <button class="primary-button menu-button" type="button" id="settings-done">Done</button>
+        </div>
+      </section>
+
+      <section class="game-screen content-screen" id="instructions-screen" data-game-screen aria-labelledby="instructions-title" hidden>
+        <header class="screen-header">
+          <button class="text-button" type="button" data-screen-target="main-menu">← Main menu</button>
+          <span class="menu-tag">QUICK GUIDE</span>
+        </header>
+        <div class="center-panel instructions-panel">
+          <p class="eyebrow">HOW TO PLAY</p>
+          <h1 id="instructions-title">Make the morning yours.</h1>
+          <ol class="instruction-list">
+            <li><span>01</span><div><strong>Choose a level</strong><p>Pick the morning routine that matches your challenge.</p></div></li>
+            <li><span>02</span><div><strong>Watch the clock</strong><p>Use your time wisely as you work through the game board.</p></div></li>
+            <li><span>03</span><div><strong>Finish strong</strong><p>Complete the level to see your results and try again.</p></div></li>
+          </ol>
+          <button class="primary-button menu-button" type="button" data-screen-target="level-select">Choose a level</button>
+        </div>
+      </section>
+
+      <section class="game-screen content-screen" id="results-screen" data-game-screen aria-labelledby="results-title" hidden>
+        <header class="screen-header">
+          <span class="menu-tag">CHALLENGE COMPLETE</span>
+          <span class="menu-tag" id="results-level">LEVEL 01</span>
+        </header>
+        <div class="center-panel results-panel">
+          <div class="result-badge" aria-hidden="true">✓</div>
+          <p class="eyebrow">NICE WORK</p>
+          <h1 id="results-title">Morning mastered.</h1>
+          <p class="hero-description">Your results are ready. Keep building that routine.</p>
+          <div class="result-stats">
+            <div><span>LEVEL</span><strong id="result-level-number">01</strong></div>
+            <div><span>POINTS</span><strong id="result-score">000</strong></div>
+            <div><span>TIME</span><strong id="result-time">--:--</strong></div>
+          </div>
+          <nav class="panel-actions result-actions" aria-label="Results actions">
+            <button class="primary-button menu-button" type="button" data-screen-target="level-select">Play again</button>
+            <button class="secondary-button menu-button" type="button" data-screen-target="main-menu">Main menu</button>
+          </nav>
+        </div>
+      </section>
+
+    <main class="app-shell game-screen alarm-manager-screen" id="alarm-manager-screen" data-game-screen aria-labelledby="page-title" hidden>
       <header class="topbar">
-        <a class="brand" href="#" aria-label="Alarm Manager home">
+        <button class="brand brand-button" type="button" data-screen-target="main-menu" aria-label="Return to main menu">
           <img src="assets/alarm.svg" alt="" width="34" height="34">
           <span>Alarm<span class="brand-accent">Manager</span></span>
-        </a>
+        </button>
         <span class="local-time-label"><span class="status-dot"></span> YOUR LOCAL TIME</span>
       </header>
 
@@ -56,6 +220,7 @@
         <span>Alarms are saved on this device.</span>
       </footer>
     </main>
+    </div>
 
     <dialog class="alarm-dialog" id="alarm-dialog" aria-labelledby="dialog-title">
       <form class="alarm-form" id="alarm-form">

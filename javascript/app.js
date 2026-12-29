@@ -11,10 +11,79 @@ const labelInput = document.querySelector("#alarm-label");
 const statusMessage = document.querySelector("#status-message");
 const ringDialog = document.querySelector("#ring-dialog");
 const ringLabel = document.querySelector("#ring-label");
+const gameScreens = document.querySelectorAll("[data-game-screen]");
 
 let alarms = loadAlarms();
 let ringingAlarmId = null;
 let audioContext = null;
+let activeScreen = "main-menu";
+let settingsReturnScreen = "main-menu";
+let selectedLevel = 1;
+
+function showGameScreen(id) {
+  const targetScreen = document.getElementById(id);
+  if (!targetScreen || !targetScreen.hasAttribute("data-game-screen")) {
+    console.error(`Unknown game screen: ${id}`);
+    return;
+  }
+
+  for (const screen of gameScreens) {
+    screen.hidden = screen !== targetScreen;
+  }
+  activeScreen = id;
+}
+
+function updateLevelLabels() {
+  const levelLabel = `LEVEL ${String(selectedLevel).padStart(2, "0")}`;
+  document.querySelector("#current-level").textContent = levelLabel;
+  document.querySelector("#pause-level").textContent = levelLabel;
+  document.querySelector("#results-level").textContent = levelLabel;
+  document.querySelector("#result-level-number").textContent = String(selectedLevel).padStart(2, "0");
+}
+
+function startLevel(level) {
+  selectedLevel = level;
+  updateLevelLabels();
+  document.querySelector("#game-score").textContent = "000";
+  document.querySelector("#game-timer").textContent = "--:--";
+  showGameScreen("game-screen");
+}
+
+for (const button of document.querySelectorAll("[data-screen-target]")) {
+  button.addEventListener("click", () => {
+    const target = button.dataset.screenTarget;
+    if (target === "settings") {
+      settingsReturnScreen = button.dataset.return || activeScreen;
+      showGameScreen("settings-screen");
+      return;
+    }
+    showGameScreen(target);
+  });
+}
+
+for (const button of document.querySelectorAll("[data-start-level]")) {
+  button.addEventListener("click", () => {
+    startLevel(Number(button.dataset.startLevel));
+  });
+}
+
+document.querySelector("#settings-back").addEventListener("click", () => {
+  showGameScreen(settingsReturnScreen);
+});
+document.querySelector("#settings-done").addEventListener("click", () => {
+  showGameScreen(settingsReturnScreen);
+});
+document.querySelector("[data-restart-level]").addEventListener("click", () => {
+  startLevel(selectedLevel);
+});
+document.querySelector("[data-complete-level]").addEventListener("click", () => {
+  updateLevelLabels();
+  document.querySelector("#result-score").textContent =
+    document.querySelector("#game-score").textContent;
+  document.querySelector("#result-time").textContent =
+    document.querySelector("#game-timer").textContent;
+  showGameScreen("results-screen");
+});
 
 function loadAlarms() {
   try {
