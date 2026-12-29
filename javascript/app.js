@@ -75,8 +75,7 @@ function startLevel(level) {
   gameState = createLevelState(level);
   updateLevelLabels();
   updateGameHud();
-  document.querySelector("#game-hint").textContent =
-    "Collect every data core, avoid patrols, and reach extraction.";
+  document.querySelector("#game-hint").textContent = interactionHint();
   showGameScreen("game-screen");
 }
 
@@ -136,6 +135,7 @@ document.querySelector("#confirm-exit").addEventListener("click", () => {
 const levelDefinitions = {
   1: {
     cores: [[150, 100], [360, 380], [540, 110], [730, 190]],
+    doors: [{ x: 480, y: 68, width: 26, height: 108, open: false, label: "SECURITY GATE" }],
     walls: [
       { x: 220, y: 65, width: 34, height: 170 },
       { x: 410, y: 245, width: 34, height: 170 },
@@ -149,6 +149,7 @@ const levelDefinitions = {
   },
   2: {
     cores: [[120, 100], [300, 390], [475, 130], [650, 380], [840, 115]],
+    doors: [{ x: 610, y: 285, width: 26, height: 110, open: false, label: "CONTROL GATE" }],
     walls: [
       { x: 180, y: 90, width: 34, height: 220 },
       { x: 340, y: 245, width: 245, height: 32 },
@@ -163,6 +164,7 @@ const levelDefinitions = {
   },
   3: {
     cores: [[115, 115], [350, 145], [545, 385], [680, 110], [865, 370], [350, 400]],
+    doors: [{ x: 500, y: 315, width: 26, height: 110, open: false, label: "VAULT GATE" }],
     walls: [
       { x: 155, y: 70, width: 32, height: 190 },
       { x: 265, y: 275, width: 220, height: 32 },
@@ -216,12 +218,32 @@ function createLevelState(level) {
     elapsed: 0,
     score: 0,
     status: "running",
-    player: { x: 66, y: 240, radius: 13, speed: 225 },
+    player: {
+      x: 66,
+      y: 240,
+      radius: 13,
+      speed: 225,
+      stealthSpeed: 105,
+      acceleration: 1400,
+      vx: 0,
+      vy: 0,
+      facingX: 1,
+      facingY: 0,
+      health: 100,
+      maxHealth: 100,
+      invulnerability: 0,
+      animationTime: 0,
+      isStealth: false,
+      isMoving: false
+    },
     exit: { x: 900, y: 240, radius: 25 },
     cores: definition.cores.map(([x, y]) => ({ x, y, collected: false })),
     walls: definition.walls,
+    doors: definition.doors.map((door) => ({ ...door })),
     guards: definition.guards.map((guard) => ({
       ...guard,
+      radius: 11,
+      alerted: false,
       progress: 0,
       direction: 1,
       x: guard.from.x,
@@ -239,28 +261,152 @@ function formatGameTime(seconds) {
 function updateGameHud() {
   if (!gameState) return;
   const collected = gameState.cores.filter((core) => core.collected).length;
+  const player = gameState.player;
+  const healthDisplay = document.querySelector("#game-health");
+  const modeDisplay = document.querySelector("#game-mode");
   document.querySelector("#game-data").textContent = `${collected} / ${gameState.cores.length}`;
   document.querySelector("#game-score").textContent = String(gameState.score).padStart(3, "0");
   document.querySelector("#game-timer").textContent = formatGameTime(gameState.elapsed);
+  healthDisplay.textContent = `${player.health}%`;
+  healthDisplay.classList.toggle("is-warning", player.health <= 50 && player.health > 25);
+  healthDisplay.classList.toggle("is-danger", player.health <= 25);
+  document.querySelector("#game-speed").textContent = String(
+    Math.round(player.isStealth ? player.stealthSpeed : player.speed)
+  );
+  modeDisplay.textContent = player.isStealth ? "STEALTH" : "ACTIVE";
+  modeDisplay.classList.toggle("is-stealth", player.isStealth);
 }
 
 function movePlayer(deltaX, deltaY) {
   const player = gameState.player;
-  const nextX = Math.max(player.radius, Math.min(worldSize.width - player.radius, player.x + deltaX));
-  if (!collidesWithWall(nextX, player.y, player.radius)) player.x = nextX;
+  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(deltaX), Math.abs(deltaY)) / 5));
+  const stepX = deltaX / steps;
+  const stepY = deltaY / steps;
+  let blockedX = false;
+  let blockedY = false;
 
-  const nextY = Math.max(player.radius, Math.min(worldSize.height - player.radius, player.y + deltaY));
-  if (!collidesWithWall(player.x, nextY, player.radius)) player.y = nextY;
+  for (let step = 0; step < steps; step += 1) {
+    const rawX = player.x + stepX;
+    const nextX = Math.max(player.radius, Math.min(worldSize.width - player.radius, rawX));
+    if (nextX !== rawX || collidesWithWall(nextX, player.y, player.radius)) {
+      blockedX = true;
+    } else {
+      player.x = nextX;
+    }
+
+    const rawY = player.y + stepY;
+    const nextY = Math.max(player.radius, Math.min(worldSize.height - player.radius, rawY));
+    if (nextY !== rawY || collidesWithWall(player.x, nextY, player.radius)) {
+      blockedY = true;
+    } else {
+      player.y = nextY;
+    }
+  }
+
+  if (blockedX) player.vx = 0;
+  if (blockedY) player.vy = 0;
 }
 
 function collidesWithWall(x, y, radius) {
-  return gameState.walls.some((wall) => {
-    const nearestX = Math.max(wall.x, Math.min(x, wall.x + wall.width));
-    const nearestY = Math.max(wall.y, Math.min(y, wall.y + wall.height));
-    const distanceX = x - nearestX;
-    const distanceY = y - nearestY;
-    return distanceX * distanceX + distanceY * distanceY < radius * radius;
-  });
+  const blockedByWall = gameState.walls.some((wall) => circleOverlapsRectangle(x, y, radius, wall));
+  const blockedByDoor = gameState.doors.some((door) =>
+    !door.open && circleOverlapsRectangle(x, y, radius, door)
+  );
+  return blockedByWall || blockedByDoor;
+}
+
+function circleOverlapsRectangle(x, y, radius, rectangle) {
+  const nearestX = Math.max(rectangle.x, Math.min(x, rectangle.x + rectangle.width));
+  const nearestY = Math.max(rectangle.y, Math.min(y, rectangle.y + rectangle.height));
+  const distanceX = x - nearestX;
+  const distanceY = y - nearestY;
+  return distanceX * distanceX + distanceY * distanceY < radius * radius;
+}
+
+function distanceToRectangle(x, y, rectangle) {
+  const nearestX = Math.max(rectangle.x, Math.min(x, rectangle.x + rectangle.width));
+  const nearestY = Math.max(rectangle.y, Math.min(y, rectangle.y + rectangle.height));
+  return Math.hypot(x - nearestX, y - nearestY);
+}
+
+function approach(current, target, maximumChange) {
+  return current < target
+    ? Math.min(current + maximumChange, target)
+    : Math.max(current - maximumChange, target);
+}
+
+function interactionHint() {
+  const player = gameState.player;
+  const nearbyCore = gameState.cores.find((core) =>
+    !core.collected && Math.hypot(player.x - core.x, player.y - core.y) < player.radius + 22
+  );
+  if (nearbyCore) return "E RECOVER DATA CORE";
+
+  const nearbyDoor = gameState.doors.find((door) => distanceToRectangle(player.x, player.y, door) < 52);
+  if (nearbyDoor) {
+    return nearbyDoor.open
+      ? `E CLOSE ${nearbyDoor.label}`
+      : `E OPEN ${nearbyDoor.label}`;
+  }
+
+  const distanceToExit = Math.hypot(player.x - gameState.exit.x, player.y - gameState.exit.y);
+  if (distanceToExit < gameState.exit.radius + 38) {
+    const coresRemaining = gameState.cores.filter((core) => !core.collected).length;
+    return coresRemaining
+      ? `E CHECK EXTRACTION · ${coresRemaining} DATA CORE(S) REMAIN`
+      : "E ACTIVATE EXTRACTION";
+  }
+
+  const collected = gameState.cores.filter((core) => core.collected).length;
+  return collected === gameState.cores.length
+    ? "ALL DATA SECURED · REACH EXTRACTION AND PRESS E"
+    : "E INTERACT · HOLD SHIFT TO MOVE STEALTHILY";
+}
+
+function interactWithWorld() {
+  if (activeScreen !== "game-screen" || !gameState || gameState.status !== "running") return;
+  const player = gameState.player;
+  const nearbyCore = gameState.cores.find((core) =>
+    !core.collected && Math.hypot(player.x - core.x, player.y - core.y) < player.radius + 22
+  );
+  if (nearbyCore) {
+    nearbyCore.collected = true;
+    gameState.score += 100;
+    updateGameHud();
+    playGameTone(760, 0.12);
+    document.querySelector("#game-hint").textContent =
+      "Data core secured. Keep clear of the patrols.";
+    return;
+  }
+
+  const nearbyDoor = gameState.doors.find((door) =>
+    distanceToRectangle(player.x, player.y, door) < 52
+  );
+  if (nearbyDoor) {
+    if (nearbyDoor.open && circleOverlapsRectangle(player.x, player.y, player.radius, nearbyDoor)) {
+      document.querySelector("#game-hint").textContent = "Move clear of the doorway before closing it.";
+      return;
+    }
+    nearbyDoor.open = !nearbyDoor.open;
+    document.querySelector("#game-hint").textContent =
+      `${nearbyDoor.label} ${nearbyDoor.open ? "OPEN" : "CLOSED"}.`;
+    playGameTone(nearbyDoor.open ? 620 : 260, 0.1);
+    return;
+  }
+
+  const distanceToExit = Math.hypot(player.x - gameState.exit.x, player.y - gameState.exit.y);
+  if (distanceToExit < gameState.exit.radius + 38) {
+    const coresRemaining = gameState.cores.filter((core) => !core.collected).length;
+    if (coresRemaining) {
+      document.querySelector("#game-hint").textContent =
+        `Extraction locked. Recover ${coresRemaining} more data core(s).`;
+      return;
+    }
+    finishGame(true);
+    return;
+  }
+
+  document.querySelector("#game-hint").textContent = "Nothing in reach. Move closer to a core, door, or exit.";
 }
 
 function playGameTone(frequency, duration) {
@@ -289,15 +435,28 @@ function playGameTone(frequency, duration) {
 function updateGame(deltaTime) {
   if (!gameState || gameState.status !== "running") return;
   gameState.elapsed += deltaTime;
+  const player = gameState.player;
+  const wasStealth = player.isStealth;
+  player.isStealth = pressedKeys.has("shift");
+  player.invulnerability = Math.max(0, player.invulnerability - deltaTime);
+  const targetSpeed = player.isStealth ? player.stealthSpeed : player.speed;
   const horizontal = Number(pressedKeys.has("arrowright") || pressedKeys.has("d")) -
     Number(pressedKeys.has("arrowleft") || pressedKeys.has("a"));
   const vertical = Number(pressedKeys.has("arrowdown") || pressedKeys.has("s")) -
     Number(pressedKeys.has("arrowup") || pressedKeys.has("w"));
   const length = Math.hypot(horizontal, vertical) || 1;
-  movePlayer(
-    horizontal / length * gameState.player.speed * deltaTime,
-    vertical / length * gameState.player.speed * deltaTime
-  );
+  const targetVelocityX = horizontal / length * targetSpeed;
+  const targetVelocityY = vertical / length * targetSpeed;
+  player.vx = approach(player.vx, targetVelocityX, player.acceleration * deltaTime);
+  player.vy = approach(player.vy, targetVelocityY, player.acceleration * deltaTime);
+  player.isMoving = Math.hypot(player.vx, player.vy) > 8;
+  if (player.isMoving) {
+    player.facingX = player.vx / Math.hypot(player.vx, player.vy);
+    player.facingY = player.vy / Math.hypot(player.vx, player.vy);
+  }
+  player.animationTime += deltaTime * (player.isMoving ? 9 : 2);
+  if (wasStealth !== player.isStealth) updateGameHud();
+  movePlayer(player.vx * deltaTime, player.vy * deltaTime);
 
   for (const guard of gameState.guards) {
     const routeLength = Math.hypot(guard.to.x - guard.from.x, guard.to.y - guard.from.y);
@@ -308,42 +467,26 @@ function updateGame(deltaTime) {
     }
     guard.x = guard.from.x + (guard.to.x - guard.from.x) * guard.progress;
     guard.y = guard.from.y + (guard.to.y - guard.from.y) * guard.progress;
-
-    if (Math.hypot(gameState.player.x - guard.x, gameState.player.y - guard.y) < 27) {
-      finishGame(false);
-      return;
+    const distanceToPlayer = Math.hypot(player.x - guard.x, player.y - guard.y);
+    guard.detectionRadius = player.isStealth ? 58 : 120;
+    guard.alerted = distanceToPlayer < guard.detectionRadius;
+    if (distanceToPlayer < player.radius + guard.radius && player.invulnerability === 0) {
+      player.health = Math.max(0, player.health - 25);
+      player.invulnerability = 1;
+      const distance = distanceToPlayer || 1;
+      player.vx = (player.x - guard.x) / distance * 100;
+      player.vy = (player.y - guard.y) / distance * 100;
+      updateGameHud();
+      playGameTone(180, 0.16);
+      if (player.health === 0) {
+        finishGame(false);
+        return;
+      }
     }
   }
 
-  let collectedCore = false;
-  for (const core of gameState.cores) {
-    if (!core.collected && Math.hypot(gameState.player.x - core.x, gameState.player.y - core.y) < 27) {
-      core.collected = true;
-      gameState.score += 100;
-      collectedCore = true;
-    }
-  }
-  if (collectedCore) {
-    playGameTone(760, 0.12);
-    updateGameHud();
-    const collected = gameState.cores.filter((core) => core.collected).length;
-    document.querySelector("#game-hint").textContent = collected === gameState.cores.length
-      ? "All data secured. Reach the cyan extraction zone."
-      : `Data secured: ${collected} of ${gameState.cores.length}. Keep moving.`;
-  }
-
-  const allCoresCollected = gameState.cores.every((core) => core.collected);
-  const distanceToExit = Math.hypot(
-    gameState.player.x - gameState.exit.x,
-    gameState.player.y - gameState.exit.y
-  );
-  if (distanceToExit < gameState.exit.radius + gameState.player.radius) {
-    if (allCoresCollected) {
-      finishGame(true);
-      return;
-    }
-    document.querySelector("#game-hint").textContent =
-      `Extraction locked. Find ${gameState.cores.length - gameState.cores.filter((core) => core.collected).length} more data core(s).`;
+  if (Math.floor(gameState.elapsed * 5) !== Math.floor((gameState.elapsed - deltaTime) * 5)) {
+    document.querySelector("#game-hint").textContent = interactionHint();
   }
 
   if (Math.floor(gameState.elapsed) !== Math.floor(gameState.elapsed - deltaTime)) {
@@ -449,6 +592,7 @@ function drawGame() {
     context.fillRect(wall.x + 5, wall.y + 7, 3, Math.max(10, wall.height - 14));
   }
 
+  for (const door of gameState.doors) drawDoor(door);
   drawExtractionZone();
   for (const core of gameState.cores) {
     if (!core.collected) drawCore(core);
@@ -456,6 +600,25 @@ function drawGame() {
   for (const guard of gameState.guards) drawGuard(guard);
   drawPlayer();
   drawCanvasLabels(cameraX, cameraY);
+}
+
+function drawDoor(door) {
+  context.fillStyle = door.open ? "rgba(0, 204, 232, 0.06)" : "rgba(255, 82, 105, 0.14)";
+  context.fillRect(door.x, door.y, door.width, door.height);
+  context.strokeStyle = door.open ? "#00cce8" : "#ff5269";
+  context.lineWidth = 2;
+  context.strokeRect(door.x, door.y, door.width, door.height);
+  context.fillStyle = door.open ? "#00cce8" : "#ff8292";
+  if (door.open) {
+    context.fillRect(door.x + 2, door.y + 5, 4, door.height - 10);
+    context.fillRect(door.x + door.width - 6, door.y + 5, 4, door.height - 10);
+  } else {
+    context.fillRect(door.x + 5, door.y + 5, door.width - 10, door.height - 10);
+    context.fillStyle = "#07111d";
+    context.beginPath();
+    context.arc(door.x + door.width / 2, door.y + door.height / 2, 3, 0, Math.PI * 2);
+    context.fill();
+  }
 }
 
 function drawExtractionZone() {
@@ -495,18 +658,30 @@ function drawGuard(guard) {
   const angle = Math.atan2(guard.to.y - guard.from.y, guard.to.x - guard.from.x) +
     (guard.direction < 0 ? Math.PI : 0);
   context.beginPath();
+  context.arc(guard.x, guard.y, guard.detectionRadius || 58, 0, Math.PI * 2);
+  context.fillStyle = guard.alerted ? "rgba(255, 82, 105, 0.08)" : "rgba(255, 82, 105, 0.025)";
+  context.fill();
+  context.setLineDash([5, 7]);
+  context.strokeStyle = guard.alerted ? "rgba(255, 82, 105, 0.35)" : "rgba(255, 82, 105, 0.12)";
+  context.lineWidth = 1;
+  context.stroke();
+  context.setLineDash([]);
+
+  context.beginPath();
   context.moveTo(guard.x, guard.y);
   context.lineTo(guard.x + Math.cos(angle - 0.5) * 52, guard.y + Math.sin(angle - 0.5) * 52);
   context.lineTo(guard.x + Math.cos(angle + 0.5) * 52, guard.y + Math.sin(angle + 0.5) * 52);
   context.closePath();
-  context.fillStyle = "rgba(255, 82, 105, 0.10)";
+  context.fillStyle = guard.alerted
+    ? "rgba(255, 82, 105, 0.18)"
+    : "rgba(255, 82, 105, 0.08)";
   context.fill();
 
   context.beginPath();
-  context.arc(guard.x, guard.y, 20, 0, Math.PI * 2);
-  context.fillStyle = "rgba(255, 82, 105, 0.12)";
+  context.arc(guard.x, guard.y, guard.radius, 0, Math.PI * 2);
+  context.fillStyle = guard.alerted ? "#ff5269" : "rgba(255, 82, 105, 0.6)";
   context.fill();
-  context.strokeStyle = "#ff5269";
+  context.strokeStyle = guard.alerted ? "#ffc2cb" : "#ff5269";
   context.lineWidth = 2;
   context.stroke();
   context.beginPath();
@@ -517,21 +692,49 @@ function drawGuard(guard) {
 
 function drawPlayer() {
   const player = gameState.player;
+  const bob = player.isMoving && !gameSettings.reducedMotion
+    ? Math.sin(player.animationTime) * 2
+    : 0;
+  const facingAngle = Math.atan2(player.facingY, player.facingX);
   context.save();
-  context.shadowBlur = gameSettings.reducedMotion ? 0 : 20;
-  context.shadowColor = "#00cce8";
+  context.translate(player.x, player.y + bob);
+  context.rotate(facingAngle);
+  context.scale(1, player.isStealth ? 0.78 : 1);
+  if (player.invulnerability > 0 && !gameSettings.reducedMotion && Math.floor(gameState.elapsed * 12) % 2 === 0) {
+    context.globalAlpha = 0.45;
+  }
+  context.fillStyle = "rgba(0, 0, 0, 0.42)";
   context.beginPath();
-  context.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
-  context.fillStyle = "#00cce8";
+  context.ellipse(0, 4, 17, 12, 0, 0, Math.PI * 2);
+  context.fill();
+  context.shadowBlur = gameSettings.reducedMotion ? 0 : 18;
+  context.shadowColor = player.isStealth ? "#71efff" : "#00cce8";
+  context.fillStyle = player.isStealth ? "#087f91" : "#00aeca";
+  context.beginPath();
+  context.ellipse(-1, 0, 10, 8, 0, 0, Math.PI * 2);
   context.fill();
   context.shadowBlur = 0;
   context.beginPath();
-  context.arc(player.x, player.y, player.radius + 5, 0, Math.PI * 2);
-  context.strokeStyle = "rgba(113, 239, 255, 0.45)";
-  context.lineWidth = 1;
+  context.arc(7, 0, 6, 0, Math.PI * 2);
+  context.fillStyle = "#b9f8ff";
+  context.fill();
+  context.beginPath();
+  context.ellipse(-5, 0, 3, 5, 0, 0, Math.PI * 2);
+  context.fillStyle = "#153142";
+  context.fill();
+  context.beginPath();
+  context.moveTo(-2, -6);
+  context.lineTo(-8 + bob, -10);
+  context.moveTo(-2, 6);
+  context.lineTo(-8 - bob, 10);
+  context.strokeStyle = player.isStealth ? "#71efff" : "#b9f8ff";
+  context.lineWidth = 2;
+  context.lineCap = "round";
   context.stroke();
   context.beginPath();
-  context.arc(player.x, player.y, 4, 0, Math.PI * 2);
+  context.moveTo(11, -2);
+  context.lineTo(15, 0);
+  context.lineTo(11, 2);
   context.fillStyle = "#e6fcff";
   context.fill();
   context.restore();
@@ -579,8 +782,13 @@ window.addEventListener("keydown", (event) => {
   }
 
   const key = event.key.toLowerCase();
+  if (key === "e" && activeScreen === "game-screen" && !event.repeat) {
+    event.preventDefault();
+    interactWithWorld();
+    return;
+  }
   if (activeScreen === "game-screen" && [
-    "arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"
+    "arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d", "shift"
   ].includes(key)) {
     event.preventDefault();
     pressedKeys.add(key);

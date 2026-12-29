@@ -646,6 +646,13 @@ input:focus-visible {
   display: none !important;
 }
 
+.game-screen,
+.content-screen,
+.play-heading,
+.game-hud {
+  min-width: 0;
+}
+
 .menu-screen,
 .content-screen {
   width: 100%;
@@ -843,8 +850,9 @@ input:focus-visible {
 }
 
 .game-hud {
-  display: flex;
-  gap: 22px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
   color: var(--muted);
   font-size: 9px;
   font-weight: 700;
@@ -853,6 +861,7 @@ input:focus-visible {
 
 .game-hud span {
   display: grid;
+  min-width: 0;
   gap: 5px;
 }
 
@@ -861,6 +870,18 @@ input:focus-visible {
   font-family: "Space Grotesk", sans-serif;
   font-size: 19px;
   letter-spacing: 0;
+}
+
+.game-hud strong.is-warning {
+  color: #ffd166;
+}
+
+.game-hud strong.is-danger {
+  color: var(--danger);
+}
+
+.game-hud strong.is-stealth {
+  color: var(--accent-bright);
 }
 
 .security-status {
@@ -1187,6 +1208,20 @@ input:focus-visible {
     justify-content: center;
     gap: 12px;
     padding: 14px 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .play-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .game-hud {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    gap: 12px 18px;
   }
 }
 

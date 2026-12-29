@@ -83,6 +83,9 @@
             <span>TIME <strong id="game-timer">--:--</strong></span>
             <span>DATA <strong id="game-data">0 / 0</strong></span>
             <span>POINTS <strong id="game-score">000</strong></span>
+            <span>HEALTH <strong id="game-health">100%</strong></span>
+            <span>SPEED <strong id="game-speed">225</strong></span>
+            <span>MODE <strong id="game-mode">ACTIVE</strong></span>
           </div>
         </div>
         <div class="canvas-frame">
@@ -91,8 +94,8 @@
           </canvas>
         </div>
         <div class="play-footer">
-          <p class="game-hint" id="game-hint">Collect the data cores, avoid patrols, and reach extraction.</p>
-          <span class="controls-hint">MOVE <kbd>WASD</kbd> / <kbd>↑↓←→</kbd> <span class="hint-divider">·</span> PAUSE <kbd>ESC</kbd></span>
+          <p class="game-hint" id="game-hint">E interact <span class="hint-divider">·</span> hold Shift to move stealthily</p>
+          <span class="controls-hint">MOVE <kbd>WASD</kbd> / <kbd>↑↓←→</kbd> <span class="hint-divider">·</span> INTERACT <kbd>E</kbd> <span class="hint-divider">·</span> STEALTH <kbd>SHIFT</kbd></span>
         </div>
       </section>
 
@@ -147,10 +150,10 @@
           <p class="eyebrow">HOW TO PLAY</p>
           <h1 id="instructions-title">Stay invisible. Get out clean.</h1>
           <ol class="instruction-list">
-            <li><span>01</span><div><strong>Move quietly</strong><p>Use WASD or the arrow keys to navigate the facility.</p></div></li>
-            <li><span>02</span><div><strong>Avoid patrols</strong><p>Red patrol drones will end your run if they catch you.</p></div></li>
-            <li><span>03</span><div><strong>Collect the data</strong><p>Gather every green data core before going to extraction.</p></div></li>
-            <li><span>04</span><div><strong>Reach extraction</strong><p>Enter the cyan exit zone with all data cores to clear the level.</p></div></li>
+            <li><span>01</span><div><strong>Move and stay stealthy</strong><p>Use WASD or arrow keys. Hold Shift to move slower and reduce detection.</p></div></li>
+            <li><span>02</span><div><strong>Interact with E</strong><p>Recover nearby data cores, open security doors, and activate extraction.</p></div></li>
+            <li><span>03</span><div><strong>Protect your health</strong><p>Patrol contact costs health. Break away before the next hit.</p></div></li>
+            <li><span>04</span><div><strong>Reach extraction</strong><p>Secure every green data core, then use E at the cyan exit zone.</p></div></li>
           </ol>
           <button class="primary-button menu-button" type="button" data-screen-target="level-select">Choose a level</button>
         </div>
