@@ -98,6 +98,12 @@ function showGameScreen(id) {
     focusTarget.focus({ preventScroll: true });
   }
   if (id === "game-screen") {
+    if (window.matchMedia("(max-width: 700px)").matches) {
+      canvas.scrollIntoView({
+        behavior: gameSettings.reducedMotion ? "auto" : "smooth",
+        block: "center"
+      });
+    }
     if (gameState && gameState.alarmTier === "critical") startSiren();
     previousFrameTime = 0;
     window.requestAnimationFrame(resizeCanvas);
