@@ -84,11 +84,14 @@ function showGameScreen(id) {
 }
 
 function updateLevelLabels() {
+  const definition = levelDefinitions[selectedLevel];
   const levelLabel = `LEVEL ${String(selectedLevel).padStart(2, "0")}`;
   document.querySelector("#current-level").textContent = levelLabel;
   document.querySelector("#pause-level").textContent = levelLabel;
   document.querySelector("#results-level").textContent = levelLabel;
   document.querySelector("#result-level-number").textContent = String(selectedLevel).padStart(2, "0");
+  document.querySelector("#game-title").textContent = definition.heading;
+  document.querySelector("#game-mission-brief").textContent = definition.brief;
 }
 
 function startLevel(level) {
@@ -96,9 +99,14 @@ function startLevel(level) {
     console.error(`Unknown game level: ${level}`);
     return;
   }
+  if (!isLevelUnlocked(level)) {
+    statusMessage.textContent = `Complete level ${level - 1} to unlock ${levelDefinitions[level].name}.`;
+    return;
+  }
   selectedLevel = level;
   gameState = createLevelState(level);
   updateLevelLabels();
+  renderMissionObjectives();
   updateGameHud();
   document.querySelector("#game-hint").textContent = interactionHint();
   showGameScreen("game-screen");
@@ -324,8 +332,92 @@ const levelDefinitions = {
   }
 };
 
+function loadCampaignProgress() {
+  const defaults = { highestUnlocked: 1, completedLevels: [] };
+  try {
+    const savedProgress = localStorage.getItem(PROGRESS_KEY);
+    if (!savedProgress) return defaults;
+    const parsedProgress = JSON.parse(savedProgress);
+    if (!parsedProgress || typeof parsedProgress !== "object") {
+      throw new Error("Saved campaign progress is invalid.");
+    }
+    const completedLevels = Array.isArray(parsedProgress.completedLevels)
+      ? [...new Set(parsedProgress.completedLevels.filter((level) =>
+        Number.isInteger(level) && level >= 1 && level <= 3
+      ))]
+      : [];
+    const inferredUnlocked = Math.min(3, Math.max(1, ...completedLevels) + 1);
+    return {
+      highestUnlocked: Math.max(inferredUnlocked,
+        Number.isInteger(parsedProgress.highestUnlocked)
+          ? Math.max(1, Math.min(3, parsedProgress.highestUnlocked))
+          : 1),
+      completedLevels
+    };
+  } catch (error) {
+    console.error("Could not read campaign progress.", error);
+    statusMessage.textContent = "Campaign progress could not be loaded. Training facility is unlocked.";
+    return defaults;
+  }
+}
+
+function saveCampaignProgress() {
+  try {
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(campaignProgress));
+  } catch (error) {
+    console.error("Could not save campaign progress.", error);
+    statusMessage.textContent = "Campaign progress could not be saved on this device.";
+  }
+}
+
+function isLevelUnlocked(level) {
+  return level >= 1 && level <= campaignProgress.highestUnlocked;
+}
+
+function completeCampaignLevel(level) {
+  if (!campaignProgress.completedLevels.includes(level)) {
+    campaignProgress.completedLevels.push(level);
+  }
+  campaignProgress.highestUnlocked = Math.min(3, Math.max(campaignProgress.highestUnlocked, level + 1));
+  saveCampaignProgress();
+  renderLevelSelect();
+}
+
+function renderLevelSelect() {
+  const progressLabel = document.querySelector("#campaign-progress");
+  if (!progressLabel) return;
+  progressLabel.textContent =
+    `${campaignProgress.completedLevels.length} / 3 MISSIONS COMPLETE`;
+  for (const card of document.querySelectorAll("[data-start-level]")) {
+    const level = Number(card.dataset.startLevel);
+    const definition = levelDefinitions[level];
+    if (!definition) continue;
+    const completed = campaignProgress.completedLevels.includes(level);
+    const unlocked = isLevelUnlocked(level);
+    card.disabled = !unlocked;
+    card.classList.toggle("is-locked", !unlocked);
+    card.classList.toggle("is-complete", completed);
+    card.querySelector(".level-name").textContent = definition.name;
+    card.querySelector(".level-difficulty").textContent = definition.difficulty;
+    card.querySelector(".level-description").textContent = definition.description;
+    card.querySelector("[data-level-state]").textContent = completed
+      ? "COMPLETED"
+      : unlocked ? "UNLOCKED" : "LOCKED";
+    card.querySelector("[data-level-arrow]").hidden = !unlocked;
+    card.setAttribute("aria-label", `${definition.name}, ${definition.difficulty}, ${
+      completed ? "completed" : unlocked ? "unlocked" : "locked"
+    }${unlocked ? "" : `. Complete level ${level - 1} to unlock.`}`);
+  }
+}
+
 function loadGameSettings() {
-  const defaults = { sound: true, reducedMotion: false };
+  const defaults = {
+    musicEnabled: true,
+    sfxEnabled: true,
+    musicVolume: 0.42,
+    sfxVolume: 0.58,
+    reducedMotion: false
+  };
   try {
     const savedSettings = localStorage.getItem(SETTINGS_KEY);
     if (!savedSettings) return defaults;
@@ -333,8 +425,20 @@ function loadGameSettings() {
     if (!parsedSettings || typeof parsedSettings !== "object") {
       throw new Error("Saved game settings are invalid.");
     }
+    const legacySound = typeof parsedSettings.sound === "boolean" ? parsedSettings.sound : true;
     return {
-      sound: typeof parsedSettings.sound === "boolean" ? parsedSettings.sound : defaults.sound,
+      musicEnabled: typeof parsedSettings.musicEnabled === "boolean"
+        ? parsedSettings.musicEnabled
+        : legacySound,
+      sfxEnabled: typeof parsedSettings.sfxEnabled === "boolean"
+        ? parsedSettings.sfxEnabled
+        : legacySound,
+      musicVolume: typeof parsedSettings.musicVolume === "number"
+        ? Math.max(0, Math.min(1, parsedSettings.musicVolume))
+        : defaults.musicVolume,
+      sfxVolume: typeof parsedSettings.sfxVolume === "number"
+        ? Math.max(0, Math.min(1, parsedSettings.sfxVolume))
+        : defaults.sfxVolume,
       reducedMotion: typeof parsedSettings.reducedMotion === "boolean"
         ? parsedSettings.reducedMotion
         : defaults.reducedMotion
@@ -373,6 +477,10 @@ function createLevelState(level) {
     score: 0,
     status: "running",
     extracted: false,
+    requiresCard: definition.requiresCard,
+    requiresLaserShutdown: definition.requiresLaserShutdown,
+    requiresSecurityShutdown: definition.requiresSecurityShutdown,
+    objectives: definition.objectives.map((objective) => ({ ...objective })),
     player: {
       x: 66,
       y: 240,
@@ -387,14 +495,18 @@ function createLevelState(level) {
       health: 100,
       maxHealth: 100,
       invulnerability: 0,
+      footstepTimer: 0,
       animationTime: 0,
       isStealth: false,
       isMoving: false
     },
     exit: { x: 900, y: 240, radius: 25 },
     cores: definition.cores.map(([x, y]) => ({ x, y, collected: false })),
-    accessCard: { ...definition.accessCard, collected: false },
-    terminal: { ...definition.terminal, active: false },
+    accessCard: definition.accessCard ? { ...definition.accessCard, collected: false } : null,
+    terminals: definition.terminals.map((terminal) => ({ ...terminal, active: false })),
+    securityShutdown: definition.securityShutdown
+      ? { ...definition.securityShutdown, active: false }
+      : null,
     walls: definition.walls,
     doors: definition.doors.map((door) => ({ ...door })),
     guards: definition.guards.map((guard) => ({
@@ -458,10 +570,12 @@ function updateGameHud() {
   const timer = document.querySelector("#game-timer");
   timer.textContent = formatGameTime(gameState.remainingTime);
   timer.classList.toggle("is-danger", gameState.remainingTime <= 20);
-  document.querySelector("#game-card").textContent = gameState.accessCard.collected ? "1 / 1" : "0 / 1";
-  document.querySelector("#game-terminal").textContent = gameState.terminal.active
-    ? "UPLOADED"
-    : gameState.accessCard.collected && collected === gameState.cores.length ? "READY" : "LOCKED";
+  document.querySelector("#game-card").textContent = gameState.requiresCard
+    ? gameState.accessCard.collected ? "1 / 1" : "0 / 1"
+    : "N/A";
+  const activeTerminals = gameState.terminals.filter((terminal) => terminal.active).length;
+  document.querySelector("#game-terminal").textContent =
+    `${activeTerminals} / ${gameState.terminals.length}`;
   document.querySelector("#game-cameras").textContent =
     `${gameState.cameras.filter((camera) => !camera.disabled).length} / ${gameState.cameras.length}`;
   document.querySelector("#game-lasers").textContent =
@@ -478,32 +592,96 @@ function updateGameHud() {
   updateAlarmHud();
 }
 
+function renderMissionObjectives() {
+  const list = document.querySelector("#objective-list");
+  list.replaceChildren();
+  for (const [index, objective] of gameState.objectives.entries()) {
+    const row = document.createElement("li");
+    row.id = `objective-${objective.id}`;
+    const number = document.createElement("span");
+    number.className = "objective-index";
+    number.textContent = String(index + 1).padStart(2, "0");
+    const label = document.createElement("span");
+    label.className = "objective-name";
+    label.textContent = objective.label;
+    const status = document.createElement("strong");
+    status.id = `objective-status-${objective.id}`;
+    row.append(number, label, status);
+    list.append(row);
+  }
+}
+
+function areAllDataCollected() {
+  return gameState.cores.every((core) => core.collected);
+}
+
+function areTerminalPrerequisitesMet() {
+  return (!gameState.requiresCard || gameState.accessCard.collected) && areAllDataCollected();
+}
+
+function areAllTerminalsHacked() {
+  return gameState.terminals.every((terminal) => terminal.active);
+}
+
+function areAllLasersDisabled() {
+  return gameState.lasers.every((laser) => laser.disabled);
+}
+
+function isSecurityShutdownReady() {
+  return gameState.securityShutdown && areAllDataCollected() && areAllTerminalsHacked();
+}
+
+function isMissionReadyForExtraction() {
+  if (!areTerminalPrerequisitesMet() || !areAllTerminalsHacked()) return false;
+  if (gameState.requiresLaserShutdown && !areAllLasersDisabled()) return false;
+  if (gameState.requiresSecurityShutdown && !gameState.securityShutdown.active) return false;
+  return true;
+}
+
+function isObjectiveComplete(objective) {
+  if (objective.type === "card") return Boolean(gameState.accessCard && gameState.accessCard.collected);
+  if (objective.type === "data") return areAllDataCollected();
+  if (objective.type === "terminals") return areAllTerminalsHacked();
+  if (objective.type === "lasers") return areAllLasersDisabled();
+  if (objective.type === "shutdown") return Boolean(gameState.securityShutdown && gameState.securityShutdown.active);
+  return objective.type === "extraction" && gameState.extracted;
+}
+
+function getObjectiveStatus(objective) {
+  if (objective.type === "card") return gameState.accessCard.collected ? "ACQUIRED" : "SEARCH";
+  if (objective.type === "data") {
+    return `${gameState.cores.filter((core) => core.collected).length} / ${gameState.cores.length}`;
+  }
+  if (objective.type === "terminals") {
+    const active = gameState.terminals.filter((terminal) => terminal.active).length;
+    return `${active} / ${gameState.terminals.length}`;
+  }
+  if (objective.type === "lasers") {
+    const disabled = gameState.lasers.filter((laser) => laser.disabled).length;
+    return `${disabled} / ${gameState.lasers.length}`;
+  }
+  if (objective.type === "shutdown") {
+    return gameState.securityShutdown.active
+      ? "SHUT DOWN" : isSecurityShutdownReady() ? "READY" : "LOCKED";
+  }
+  if (objective.type === "extraction") {
+    return gameState.extracted ? "COMPLETE" : isMissionReadyForExtraction() ? "READY" : "LOCKED";
+  }
+  return "LOCKED";
+}
+
 function updateMissionObjectives() {
   if (!gameState) return;
-  const allDataCollected = gameState.cores.every((core) => core.collected);
-  const objectives = [
-    { id: "objective-card", complete: gameState.accessCard.collected },
-    { id: "objective-data", complete: allDataCollected },
-    { id: "objective-terminal", complete: gameState.terminal.active },
-    { id: "objective-extraction", complete: gameState.extracted }
-  ];
-  for (const objective of objectives) {
+  for (const objective of gameState.objectives) {
     const row = document.querySelector(`#${objective.id}`);
-    row.classList.toggle("is-complete", objective.complete);
-    row.classList.toggle("is-ready", !objective.complete && objective.id === "objective-terminal" &&
-      gameState.accessCard.collected && allDataCollected);
+    const complete = isObjectiveComplete(objective);
+    row.classList.toggle("is-complete", complete);
+    row.classList.toggle("is-ready", !complete && getObjectiveStatus(objective) === "READY");
+    document.querySelector(`#objective-status-${objective.id}`).textContent =
+      getObjectiveStatus(objective);
   }
-  document.querySelector("#objective-card-status").textContent =
-    gameState.accessCard.collected ? "ACQUIRED" : "SEARCH";
-  document.querySelector("#objective-data-status").textContent =
-    `${gameState.cores.filter((core) => core.collected).length} / ${gameState.cores.length}`;
-  document.querySelector("#objective-terminal-status").textContent =
-    gameState.terminal.active ? "UPLOADED"
-      : gameState.accessCard.collected && allDataCollected ? "READY" : "LOCKED";
-  document.querySelector("#objective-extraction-status").textContent =
-    gameState.extracted ? "COMPLETE" : gameState.terminal.active ? "READY" : "LOCKED";
   document.querySelector("#objective-summary").textContent =
-    `${objectives.filter((objective) => objective.complete).length} / ${objectives.length} complete`;
+    `${gameState.objectives.filter(isObjectiveComplete).length} / ${gameState.objectives.length} complete`;
 }
 
 function getAlarmTier(percent) {
