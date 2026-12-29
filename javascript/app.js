@@ -664,7 +664,7 @@ function getObjectiveStatus(objective) {
 function updateMissionObjectives() {
   if (!gameState) return;
   for (const objective of gameState.objectives) {
-    const row = document.querySelector(`#${objective.id}`);
+    const row = document.querySelector(`#objective-${objective.id}`);
     const complete = isObjectiveComplete(objective);
     row.classList.toggle("is-complete", complete);
     row.classList.toggle("is-ready", !complete && getObjectiveStatus(objective) === "READY");
