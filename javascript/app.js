@@ -718,7 +718,7 @@ function isValidSavedRun(run) {
   const validPoint = (point) =>
     point && finite(point.x, 0, worldSize.width) && finite(point.y, 0, worldSize.height);
 
-  if (!definition || !isLevelUnlocked(run.level) || run.version !== 1 ||
+  if (!definition || !Number.isInteger(run.level) || !isLevelUnlocked(run.level) || run.version !== 1 ||
       run.status !== "running" || !finite(run.elapsed, 0, definition.duration) ||
       !finite(run.remainingTime, 0, definition.duration) ||
       !finite(run.alarmPercent, 0, 99.99) || !finite(run.score, 0, 100000) ||
@@ -2394,7 +2394,9 @@ function gameLoop(timestamp) {
 
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
-  if (event.key === "Escape" || key === "p") {
+  const isPauseKey = key === "p" && ["game-screen", "pause-screen"].includes(activeScreen);
+  if (event.key === "Escape" || isPauseKey) {
+    if (event.repeat) return;
     if (activeScreen === "game-screen") {
       event.preventDefault();
       showGameScreen("pause-screen");
@@ -2412,7 +2414,7 @@ window.addEventListener("keydown", (event) => {
     return;
   }
 
-  if (key === "r" && ["pause-screen", "results-screen"].includes(activeScreen)) {
+  if (key === "r" && !event.repeat && ["pause-screen", "results-screen"].includes(activeScreen)) {
     event.preventDefault();
     startLevel(selectedLevel);
     return;
@@ -2433,7 +2435,12 @@ window.addEventListener("keydown", (event) => {
 window.addEventListener("keyup", (event) => {
   pressedKeys.delete(event.key.toLowerCase());
 });
-window.addEventListener("blur", () => pressedKeys.clear());
+window.addEventListener("blur", () => {
+  pressedKeys.clear();
+  for (const control of touchControls.querySelectorAll(".is-pressed")) {
+    control.classList.remove("is-pressed");
+  }
+});
 window.addEventListener("resize", resizeCanvas);
 document.addEventListener("visibilitychange", () => {
   pressedKeys.clear();
