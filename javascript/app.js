@@ -160,6 +160,17 @@ const levelDefinitions = {
     guards: [
       { from: { x: 310, y: 180 }, to: { x: 570, y: 180 }, speed: 72 },
       { from: { x: 660, y: 365 }, to: { x: 860, y: 365 }, speed: 62 }
+    ],
+    cameras: [
+      { x: 300, y: 120, angle: Math.PI / 2, sweep: 0.82, sweepSpeed: 0.72 },
+      { x: 700, y: 245, angle: -Math.PI / 2, sweep: 0.65, sweepSpeed: 0.9 }
+    ],
+    lasers: [
+      { from: { x: 285, y: 300 }, to: { x: 390, y: 300 }, control: { x: 345, y: 345 } },
+      {
+        from: { x: 690, y: 265 }, to: { x: 690, y: 395 }, control: { x: 735, y: 420 },
+        moving: { railX: 38, railY: 0, speed: 1.15, phase: 0 }
+      }
     ]
   },
   2: {
@@ -178,6 +189,17 @@ const levelDefinitions = {
       { from: { x: 270, y: 175 }, to: { x: 520, y: 175 }, speed: 86 },
       { from: { x: 670, y: 95 }, to: { x: 670, y: 405 }, speed: 66 },
       { from: { x: 800, y: 190 }, to: { x: 910, y: 190 }, speed: 72 }
+    ],
+    cameras: [
+      { x: 265, y: 90, angle: Math.PI / 2, sweep: 0.75, sweepSpeed: 0.82 },
+      { x: 700, y: 205, angle: Math.PI / 2, sweep: 0.9, sweepSpeed: 0.68 }
+    ],
+    lasers: [
+      { from: { x: 275, y: 315 }, to: { x: 275, y: 425 }, control: { x: 315, y: 350 } },
+      {
+        from: { x: 650, y: 165 }, to: { x: 760, y: 165 }, control: { x: 790, y: 205 },
+        moving: { railX: 0, railY: 62, speed: 0.95, phase: 1.1 }
+      }
     ]
   },
   3: {
@@ -197,6 +219,17 @@ const levelDefinitions = {
       { from: { x: 230, y: 105 }, to: { x: 380, y: 105 }, speed: 98 },
       { from: { x: 520, y: 350 }, to: { x: 860, y: 350 }, speed: 86 },
       { from: { x: 700, y: 95 }, to: { x: 700, y: 205 }, speed: 85 }
+    ],
+    cameras: [
+      { x: 500, y: 105, angle: Math.PI / 2, sweep: 0.88, sweepSpeed: 0.94 },
+      { x: 850, y: 305, angle: -Math.PI / 2, sweep: 0.72, sweepSpeed: 0.76 }
+    ],
+    lasers: [
+      { from: { x: 535, y: 315 }, to: { x: 590, y: 315 }, control: { x: 555, y: 350 } },
+      {
+        from: { x: 820, y: 300 }, to: { x: 820, y: 410 }, control: { x: 870, y: 425 },
+        moving: { railX: 36, railY: 0, speed: 1.2, phase: 0.6 }
+      }
     ]
   }
 };
@@ -241,6 +274,12 @@ function createLevelState(level) {
     alarmPercent: 0,
     alarmTier: "safe",
     lastDisplayedAlarm: 0,
+    guardDetected: false,
+    guardAlerted: false,
+    cameraDetected: false,
+    laserWarning: false,
+    laserContact: false,
+    lastAlertSource: "",
     score: 0,
     status: "running",
     extracted: false,
@@ -270,12 +309,41 @@ function createLevelState(level) {
     doors: definition.doors.map((door) => ({ ...door })),
     guards: definition.guards.map((guard) => ({
       ...guard,
+      from: { ...guard.from },
+      to: { ...guard.to },
       radius: 11,
+      mode: "patrol",
       alerted: false,
+      seesPlayer: false,
+      lastKnown: null,
+      searchTime: 0,
       progress: 0,
       direction: 1,
+      facingAngle: Math.atan2(guard.to.y - guard.from.y, guard.to.x - guard.from.x),
       x: guard.from.x,
       y: guard.from.y
+    })),
+    cameras: definition.cameras.map((camera) => ({
+      ...camera,
+      baseAngle: camera.angle,
+      halfAngle: 0.62,
+      range: 190,
+      phase: camera.phase || 0,
+      disabled: false,
+      detected: false,
+      identified: false
+    })),
+    lasers: definition.lasers.map((laser) => ({
+      ...laser,
+      from: { ...laser.from },
+      to: { ...laser.to },
+      control: { ...laser.control },
+      moving: laser.moving ? { ...laser.moving } : null,
+      disabled: false,
+      warning: false,
+      hitCooldown: 0,
+      currentFrom: { ...laser.from },
+      currentTo: { ...laser.to }
     }))
   };
 }
@@ -301,6 +369,10 @@ function updateGameHud() {
   document.querySelector("#game-terminal").textContent = gameState.terminal.active
     ? "UPLOADED"
     : gameState.accessCard.collected && collected === gameState.cores.length ? "READY" : "LOCKED";
+  document.querySelector("#game-cameras").textContent =
+    `${gameState.cameras.filter((camera) => !camera.disabled).length} / ${gameState.cameras.length}`;
+  document.querySelector("#game-lasers").textContent =
+    `${gameState.lasers.filter((laser) => !laser.disabled).length} / ${gameState.lasers.length}`;
   healthDisplay.textContent = `${player.health}%`;
   healthDisplay.classList.toggle("is-warning", player.health <= 50 && player.health > 25);
   healthDisplay.classList.toggle("is-danger", player.health <= 25);
@@ -367,6 +439,30 @@ function updateAlarmHud() {
     critical: "Critical security response. Break line of sight immediately.",
     "mission-failed": "Mission failed. Security lockdown has been triggered."
   };
+  let alertSource = "none";
+  let warningText = warnings[tier];
+  let warningTier = tier;
+  if (gameState.laserContact) {
+    alertSource = "laser-contact";
+    warningText = "LASER CONTACT. Move off the beam and disable it at the marked control.";
+    warningTier = "critical";
+  } else if (gameState.laserWarning) {
+    alertSource = "laser-warning";
+    warningText = "LASER WARNING. A live beam is close; use E at its marked control to disable it.";
+    warningTier = "dangerous";
+  } else if (gameState.cameraDetected) {
+    alertSource = "camera";
+    warningText = "CAMERA IDENTIFIED YOU. Break line of sight or get close and disable the camera with E.";
+    warningTier = "dangerous";
+  } else if (gameState.guardDetected) {
+    alertSource = "guard-sighting";
+    warningText = "GUARD HAS VISUAL CONTACT. Break line of sight before the patrol closes in.";
+    warningTier = "dangerous";
+  } else if (gameState.guardAlerted) {
+    alertSource = "guard-search";
+    warningText = "GUARD IS SEARCHING YOUR LAST KNOWN POSITION. Move carefully and stay out of sight.";
+    warningTier = "suspicious";
+  }
   document.querySelector("#alarm-state-badge").dataset.tier = tier;
   document.querySelector("#alarm-state-label").textContent = tierLabels[tier];
   document.querySelector("#alarm-percent").textContent = `${percent}%`;
@@ -381,8 +477,9 @@ function updateAlarmHud() {
   meter.setAttribute("aria-valuetext", `${tierLabels[tier]}, ${percent} percent`);
   document.querySelector("#alarm-meter-fill").style.width = `${percent}%`;
   const warning = document.querySelector("#alarm-warning");
-  warning.dataset.tier = tier;
-  warning.textContent = warnings[tier];
+  warning.dataset.tier = warningTier;
+  warning.textContent = warningText;
+  gameState.lastAlertSource = alertSource;
 }
 
 function syncAlarmState() {
@@ -395,7 +492,13 @@ function syncAlarmState() {
   const changed = nextTier !== previousTier;
   gameState.alarmTier = nextTier;
 
-  if (changed || displayedPercent !== gameState.lastDisplayedAlarm) {
+  const alertSource = gameState.laserContact ? "laser-contact"
+    : gameState.laserWarning ? "laser-warning"
+      : gameState.cameraDetected ? "camera"
+        : gameState.guardDetected ? "guard-sighting"
+          : gameState.guardAlerted ? "guard-search" : "none";
+  if (changed || displayedPercent !== gameState.lastDisplayedAlarm ||
+      alertSource !== gameState.lastAlertSource) {
     gameState.lastDisplayedAlarm = displayedPercent;
     updateAlarmHud();
   }
